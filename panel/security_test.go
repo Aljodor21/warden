@@ -126,3 +126,35 @@ func TestHorarioPideAdmin(t *testing.T) {
 		}
 	}
 }
+
+// Guardar una app desde el panel no puede borrar COMP_CF_BLOCK: el formulario
+// no tiene ese campo, y perderlo volvería a publicar /admin en internet.
+func TestGuardarAppConservaCFBlock(t *testing.T) {
+	root := t.TempDir()
+	s := &server{root: root, siteCatalogDir: root + "/site/catalog", repoCatalogDir: root + "/catalog", adminSess: newAdminSessions()}
+	for _, d := range []string{s.siteCatalogDir, s.repoCatalogDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	orig := &Component{Tag: "vault", Name: "Vault", Kind: "none", CFPort: "8222", CFBlock: []string{"/admin"}}
+	if err := writeComponentFile(s.siteCatalogDir+"/vault.component", orig); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /edit/{tag}", s.handleEditSave)
+	req := httptest.NewRequest("POST", "/edit/vault", strings.NewReader("tag=vault&name=Vault+editada&kind=none&cfport=8222"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	back, err := parseComponentFile(s.siteCatalogDir + "/vault.component")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Name != "Vault editada" {
+		t.Fatalf("no se guardó la edición: %+v", back)
+	}
+	if len(back.CFBlock) != 1 || back.CFBlock[0] != "/admin" {
+		t.Errorf("se perdió COMP_CF_BLOCK al guardar: %q", back.CFBlock)
+	}
+}

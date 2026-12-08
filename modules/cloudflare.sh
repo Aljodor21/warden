@@ -8,6 +8,22 @@
 
 CF_CONFIG="${CF_CONFIG:-/etc/cloudflared/config.yml}"
 
+# _cf_block_rules <host> [ruta...] — reglas que devuelven 404 desde internet
+# para esas rutas (COMP_CF_BLOCK, ej. "/admin"). Van ANTES de la regla de la
+# app porque cloudflared usa la primera que calza. Por la LAN y Tailscale la
+# ruta sigue abierta: el bloqueo es solo del túnel.
+_cf_block_rules() {
+  local host="$1" r; shift
+  for r in "$@"; do
+    [ -n "$r" ] || continue
+    if [[ ! "$r" =~ ^/[A-Za-z0-9/_.-]*$ ]]; then
+      warn "COMP_CF_BLOCK de $host: '$r' no es una ruta (ej. /admin); la salto"
+      continue
+    fi
+    printf '  - hostname: %s\n    path: ^%s\n    service: http_status:404\n' "$host" "$r"
+  done
+}
+
 warden_publish() {
   has cloudflared || die "Falta cloudflared"
   [ -f "$CF_CONFIG" ] || die "No encuentro $CF_CONFIG"
@@ -27,6 +43,7 @@ warden_publish() {
     while IFS='|' read -r tag _ _ _; do
       ( catalog_load "$tag" || exit 0
         { [ -n "${COMP_CF_HOST:-}" ] && [ -n "${COMP_CF_PORT:-}" ]; } || exit 0
+        _cf_block_rules "$COMP_CF_HOST" "${COMP_CF_BLOCK[@]:-}"
         printf '  - hostname: %s\n    service: http://localhost:%s\n' \
           "$COMP_CF_HOST" "$COMP_CF_PORT" )
     done < <(catalog_each)

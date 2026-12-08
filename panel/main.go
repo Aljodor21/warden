@@ -494,6 +494,14 @@ func (s *server) handleEditSave(w http.ResponseWriter, r *http.Request) {
 	if c.CFHost != "" && !cloudflareConfigured() {
 		c.CFHost = ""
 	}
+	// El formulario no tiene campo para COMP_CF_BLOCK: se conserva el que ya
+	// tenía la app para que guardar desde el panel no reabra /admin al túnel.
+	for _, dir := range []string{s.siteCatalogDir, s.repoCatalogDir} { // site manda sobre el repo
+		if old, err := parseComponentFile(dir + "/" + tag + ".component"); err == nil {
+			c.CFBlock = old.CFBlock
+			break
+		}
+	}
 	// SIEMPRE en site/catalog — nunca en catalog/ (eso es del repo genérico,
 	// se actualiza con git pull, no se debe pisar con cambios locales).
 	if err := writeComponentFile(s.siteCatalogDir+"/"+tag+".component", c); err != nil {

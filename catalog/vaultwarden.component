@@ -12,4 +12,7 @@ COMP_SECRETS=( "VAULTWARDEN_ADMIN_TOKEN" )
 COMP_ICON="vaultwarden"
 COMP_CF_HOST=""
 COMP_CF_PORT="8222"
-COMP_NOTE="Bóveda de contraseñas. Todo (base SQLite, adjuntos, llaves) vive en una sola carpeta — respaldarla respalda la bóveda entera. Para uso real exponela con HTTPS (túnel de Cloudflare), nunca http plano. Tras crear tu cuenta, entrá a /admin y desactivá el registro."
+# /admin no se publica en el túnel: desde internet da 404, por la LAN y
+# Tailscale abre normal (http://<server>:8222/admin).
+COMP_CF_BLOCK=( "/admin" )
+COMP_NOTE="Bóveda de contraseñas. Todo (base SQLite, adjuntos, llaves) vive en una sola carpeta — respaldarla respalda la bóveda entera. Para uso real exponela con HTTPS (túnel de Cloudflare), nunca http plano. El registro está cerrado: creá tu cuenta invitando tu email desde /admin (http://<server>:8222/admin, con el token de /etc/warden/secrets/vaultwarden.env). /admin no se publica en el túnel."
