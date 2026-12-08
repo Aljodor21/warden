@@ -236,7 +236,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:         *addr,
-		Handler:      mux,
+		Handler:      sameOrigin(mux),
 		ReadTimeout:  10 * time.Second,
 		WriteTimeout: 30 * time.Second, // 'publish' puede tardar un poco
 		IdleTimeout:  60 * time.Second,
@@ -349,6 +349,10 @@ func (s *server) handleNewDeployForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleNewDeploySave(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		http.Error(w, "Desbloqueá el modo admin (botón arriba) para agregar la app.", http.StatusForbidden)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -431,7 +435,7 @@ func (s *server) handleEditForm(w http.ResponseWriter, r *http.Request) {
 		}
 		c.Tag = tag
 	}
-	data := map[string]any{"C": c, "IsNew": tag == "", "CloudflareSet": cloudflareConfigured()}
+	data := map[string]any{"C": c, "IsNew": tag == "", "CloudflareSet": cloudflareConfigured(), "AdminUnlocked": s.isAdmin(r)}
 	if tag != "" {
 		data["Ports"] = containerPorts(c.Container) // para el selector de puerto del link
 		// Leer el docker-compose.yml de la app (si existe) para mostrarlo en el editor.
@@ -447,6 +451,10 @@ func (s *server) handleEditForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleEditSave(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		http.Error(w, "Desbloqueá el modo admin (botón arriba) para guardar la app.", http.StatusForbidden)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -534,6 +542,10 @@ func (s *server) handleComposeSave(w http.ResponseWriter, r *http.Request) {
 // regeneración de Homepage) pasaba el WriteTimeout del server → la conexión se
 // cortaba y el navegador mostraba ERR_EMPTY_RESPONSE.
 func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
+	if !s.isAdmin(r) {
+		http.Error(w, "Desbloqueá el modo admin (botón arriba) para publicar.", http.StatusForbidden)
+		return
+	}
 	if s.publishProc.start() {
 		go func() {
 			ctx, cancel := bgCtx3min()

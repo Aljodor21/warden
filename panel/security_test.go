@@ -1,0 +1,110 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Lo que se escribe en el formulario de una app termina en un .component del
+// que warden hace source como root. Ningun campo puede ejecutarse al cargarlo,
+// y todo tiene que volver igual (salvo los saltos de linea, que se aplanan).
+func TestComponentFileNoEjecutaNadaAlHacerSource(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("sin bash no se puede probar el source")
+	}
+	dir := t.TempDir()
+	marca := filepath.Join(dir, "EJECUTADO")
+	ataque := "Mi app $(touch " + marca + ") `touch " + marca + "` \\\" fin\\"
+	c := &Component{
+		Tag: "demo", Kind: "none", Comment: "comentario\nCOMP_NAME=\"$(touch " + marca + ")\"",
+		Name: ataque, Note: "precio $5 y \"comillas\"", Paths: []string{"/srv/$(touch " + marca + ")"},
+	}
+	f := filepath.Join(dir, "demo.component")
+	if err := writeComponentFile(f, c); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := exec.Command(bash, "-c", `source "$1"; printf '%s\n%s\n%s' "$COMP_NAME" "$COMP_NOTE" "${COMP_PATHS[0]}"`, "_", f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash no pudo cargar el archivo: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(marca); err == nil {
+		t.Fatal("un campo se EJECUTO al hacer source del .component")
+	}
+	want := ataque + "\n" + c.Note + "\n" + c.Paths[0]
+	if string(out) != want {
+		t.Errorf("bash leyo otra cosa:\n got %q\nwant %q", out, want)
+	}
+
+	// El parser del panel tiene que leer lo mismo que bash.
+	back, err := parseComponentFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Name != c.Name || back.Note != c.Note || back.Paths[0] != c.Paths[0] {
+		t.Errorf("ida y vuelta distinta: %+v", back)
+	}
+	if strings.Contains(back.Comment, "\n") || back.Name != ataque {
+		t.Errorf("el salto de linea del comentario se colo como otra linea: %+v", back)
+	}
+}
+
+func TestGuardarAppPideAdmin(t *testing.T) {
+	root := t.TempDir()
+	s := &server{root: root, siteCatalogDir: root + "/site/catalog", adminSess: newAdminSessions(), passwordHash: "x"}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /edit/{tag}", s.handleEditSave)
+	mux.HandleFunc("POST /new/install", s.handleEditSave)
+	mux.HandleFunc("POST /new/deploy", s.handleNewDeploySave)
+	mux.HandleFunc("POST /publish", s.handlePublish)
+
+	for _, ruta := range []string{"/edit/demo", "/new/install", "/new/deploy", "/publish"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", ruta, strings.NewReader("tag=demo&name=x&kind=none"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s sin modo admin devolvio %d, esperaba 403", ruta, rec.Code)
+		}
+	}
+	if _, err := os.Stat(s.siteCatalogDir + "/demo.component"); err == nil {
+		t.Error("sin modo admin no se debe escribir ningun .component")
+	}
+}
+
+func TestSameOriginCortaCSRF(t *testing.T) {
+	h := sameOrigin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
+	casos := []struct {
+		metodo, origin, referer string
+		want                    int
+	}{
+		{"POST", "http://uburoom", "", http.StatusOK},
+		{"POST", "", "http://uburoom/catalog", http.StatusOK},
+		{"POST", "", "", http.StatusOK}, // curl o script local: no hay navegador ajeno
+		{"POST", "https://malo.example", "", http.StatusForbidden},
+		{"POST", "null", "", http.StatusForbidden},
+		{"POST", "", "https://malo.example/x", http.StatusForbidden},
+		{"POST", "http://uburoom.evil", "", http.StatusForbidden},
+		{"GET", "https://malo.example", "", http.StatusOK}, // los GET no cambian nada
+	}
+	for _, c := range casos {
+		req := httptest.NewRequest(c.metodo, "http://uburoom/edit/demo", nil)
+		if c.origin != "" {
+			req.Header.Set("Origin", c.origin)
+		}
+		if c.referer != "" {
+			req.Header.Set("Referer", c.referer)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.want {
+			t.Errorf("%s origin=%q referer=%q: %d, esperaba %d", c.metodo, c.origin, c.referer, rec.Code, c.want)
+		}
+	}
+}

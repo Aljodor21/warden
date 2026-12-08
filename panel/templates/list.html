@@ -12,7 +12,7 @@
     <div>
       <a class="btn secondary" href="/new/deploy">+ Nueva app</a>
       <form method="post" action="/publish" style="display:inline">
-        <button class="btn" type="submit">Publicar (Cloudflare + Homepage)</button>
+        <button class="btn" type="submit"{{if not .AdminUnlocked}} disabled title="Desbloqueá el modo admin para publicar"{{end}}>Publicar (Cloudflare + Homepage)</button>
       </form>
     </div>
   </div>

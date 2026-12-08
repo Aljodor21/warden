@@ -150,19 +150,24 @@ func extractQuoted(s string) []string {
 	return out
 }
 
-func unescape(s string) string {
-	return strings.ReplaceAll(s, `\"`, `"`)
-}
+// Dentro de comillas dobles bash todavia interpreta \ $ ` y ", asi que hay que
+// escapar los cuatro: warden hace source de los .component como root, y un
+// "$(...)" sin escapar en cualquier campo se ejecutaria. Los saltos de linea se
+// aplanan porque el formato es un campo por linea.
+var (
+	bashEscaper   = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "`", "\\`", "\r", " ", "\n", " ")
+	bashUnescaper = strings.NewReplacer(`\\`, `\`, `\"`, `"`, `\$`, `$`, "\\`", "`")
+)
 
-func escape(s string) string {
-	return strings.ReplaceAll(s, `"`, `\"`)
-}
+func unescape(s string) string { return bashUnescaper.Replace(s) }
+
+func escape(s string) string { return bashEscaper.Replace(s) }
 
 // writeComponentFile regenera el archivo .component de forma determinista.
 func writeComponentFile(path string, c *Component) error {
 	var b strings.Builder
 	if c.Comment != "" {
-		fmt.Fprintf(&b, "# %s\n", c.Comment)
+		fmt.Fprintf(&b, "# %s\n", strings.NewReplacer("\r", " ", "\n", " ").Replace(c.Comment))
 	}
 	fmt.Fprintf(&b, "COMP_NAME=\"%s\"\n", escape(c.Name))
 	fmt.Fprintf(&b, "COMP_TAG=\"%s\"\n", escape(c.Tag))
