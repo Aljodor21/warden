@@ -41,6 +41,8 @@ type SystemView struct {
 
 	Lan         lanStatus // WARDEN_LAN contra la red real (vacío si 'warden lan' falló)
 	WatchActivo bool      // warden-watch.timer corre: avisa caídas y cambios de red
+
+	Horario horarioStatus // apagado/encendido automático
 }
 
 // ContainerMem: una fila de 'docker stats' — cuánta RAM usa un contenedor
@@ -134,6 +136,7 @@ func (s *server) gatherSystemView() SystemView {
 
 	v.Lan, _ = s.lanStatus()
 	v.WatchActivo = watchTimerActive()
+	v.Horario = s.horarioStatus()
 	return v
 }
 

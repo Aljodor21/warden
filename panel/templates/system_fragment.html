@@ -261,6 +261,41 @@
   {{if not .Sys.CloudflareSet}}<div id="cf-log-container" style="margin-top:0.5rem"></div>{{end}}
 </div>
 
+<div class="panel" style="margin-bottom:1rem">
+  <h2>Apagado y encendido automático</h2>
+  <div class="statusrow">
+    <div>
+      <div class="label">Horario</div>
+      <div class="desc">
+        {{if .Sys.Horario.Activo}}Activo: se apaga a las <strong>{{.Sys.Horario.Apagar}}</strong> y prende a las <strong>{{.Sys.Horario.Prender}}</strong>.
+        Si a esa hora hay un backup corriendo, espera a que termine.
+        {{else}}Desactivado: el servidor queda prendido siempre.{{end}}
+      </div>
+    </div>
+    <div class="acts">
+      {{if .Sys.Horario.Activo}}
+      <form hx-post="/system/horario-off" hx-target="#system-status" hx-swap="innerHTML">
+        <button class="btn secondary" type="submit">Desactivar<span class="spinner"></span></button>
+      </form>
+      {{end}}
+      <form hx-post="/system/horario" hx-target="#system-status" hx-swap="innerHTML" style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center">
+        <label>Apagar <input type="time" name="apagar" value="{{if .Sys.Horario.Apagar}}{{.Sys.Horario.Apagar}}{{else}}23:30{{end}}" required></label>
+        <label>Prender <input type="time" name="prender" value="{{if .Sys.Horario.Prender}}{{.Sys.Horario.Prender}}{{else}}07:00{{end}}" required></label>
+        <button class="btn" type="submit">{{if .Sys.Horario.Activo}}Cambiar horas{{else}}Activar{{end}}<span class="spinner"></span></button>
+      </form>
+    </div>
+  </div>
+  <div class="desc" style="margin-top:0.6rem">
+    <strong>Antes de activarlo, revisá el BIOS</strong> (Dell: F2 al arrancar):
+    <ul style="margin:0.3rem 0 0 1.2rem">
+      <li><strong>Power Management → Deep Sleep Control = Disabled.</strong> Si está activado, el equipo apagado no le hace caso al reloj y no vuelve a prender.</li>
+      <li><strong>Power Management → Auto On Time = Disabled.</strong> La hora de encendido la programa warden cada noche. Si además la dejás en el BIOS, el equipo prende dos veces o a una hora que no es.</li>
+      <li>No cambies la hora del BIOS: el reloj del hardware va en UTC y Linux le suma la zona horaria.</li>
+    </ul>
+    Mientras está apagado no hay AdGuard: en el router dejá <code>192.168.0.1</code> como DNS secundario para que la casa no se quede sin internet.
+  </div>
+</div>
+
 <div class="panel">
   <h2>Credenciales y respaldo</h2>
 
