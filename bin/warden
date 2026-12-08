@@ -31,6 +31,9 @@
 #   nas <accion> ...    [root] Usuarios del NAS (adduser|passwd|deluser|users)
 #   reset               [root] Instalación limpia TOTAL: borra todo lo que warden tocó
 #   watch               [root] Chequea contenedores del catálogo y alerta por ntfy si alguno cayó
+#   watch install       [root] Activa el timer de watch (cada 5 min)
+#   firewall [--lan R]  [root] Reaplica las reglas de LAN de ufw (con --lan, cambia WARDEN_LAN)
+#   lan                 Muestra la red configurada y la detectada (JSON)
 #   notify-url <url>    [root] Guarda la URL del servidor ntfy para alertas push
 #   init-disk <dev>     [root] Prepara un disco NUEVO como destino de backup
 #   disk                Menú de gestión de discos (montar/desmontar/preparar)
@@ -102,6 +105,8 @@ source "$HERE/modules/notify.sh"
 source "$HERE/modules/watch.sh"
 # shellcheck source=/dev/null
 source "$HERE/modules/ntfy.sh"
+# shellcheck source=/dev/null
+source "$HERE/modules/firewall.sh"
 
 CONFIG_DIR="/etc/warden"
 CONFIG_FILE="$CONFIG_DIR/config"
@@ -234,7 +239,11 @@ case "${1:-menu}" in
   cloudflare-init) need_root; warden_cloudflare_init "${2:-}" ;;
   cloudflare-reset) need_root; warden_cloudflare_reset ;;
   publish)     need_root; warden_publish ;;
-  watch)       need_root; warden_watch ;;
+  watch)
+    if [ "${2:-}" = "install" ]; then need_root; warden_watch_install
+    else need_root; warden_watch; fi ;;
+  firewall)    need_root; warden_firewall "${@:2}" ;;
+  lan)         warden_lan_status ;;
   notify-url)  need_root; warden_notify_url_set "${2:-}" ;;
   ntfy)        need_root; warden_ntfy_install ;;
   runner)      need_root; warden_runner "${2:-}" "${3:-}" ;;
