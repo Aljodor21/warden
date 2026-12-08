@@ -33,7 +33,7 @@ warden_watch() {
         if [ "$prev_status" = "alerted" ]; then
           warden_notify "$COMP_NAME se recuperó" \
             "El contenedor '$container' volvió a estar activo." \
-            "default" "white_check_mark"
+            "default"
         fi
         echo "ok" > "$state_file"
         ;;
@@ -41,7 +41,7 @@ warden_watch() {
         if [ "$prev_status" != "alerted" ]; then
           warden_notify "$COMP_NAME caído" \
             "El contenedor '$container' está en estado '$status'. Revisá con: docker logs $container" \
-            "high" "rotating_light"
+            "high"
           echo "alerted" > "$state_file"
         fi
         ;;
@@ -67,7 +67,7 @@ _watch_lan() {
   [ "$(cat "$state" 2>/dev/null)" = "$det" ] && return 0
   warden_notify "La red del servidor cambió" \
     "El firewall está abierto para $conf, pero el servidor ahora está en $det. Aplicá la red nueva en el panel (Sistema) o con: sudo warden firewall --lan $det" \
-    "high" "warning,globe_with_meridians"
+    "high"
   echo "$det" > "$state"
 }
 
@@ -93,6 +93,6 @@ _watch_verify() {
   [ "$(cat "$state" 2>/dev/null)" = "$hoy" ] && return 0
   warden_notify "Backup sin verificar" \
     "Hace $dias días que restic check no termina bien (último OK: $(cat "$VERIFY_OK_FILE")). Revisá: journalctl -u warden-verify" \
-    "high" "warning,floppy_disk"
+    "high"
   echo "$hoy" > "$state"
 }
