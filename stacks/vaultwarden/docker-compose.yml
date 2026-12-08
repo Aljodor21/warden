@@ -17,10 +17,11 @@ services:
       # URLs internas queden bien y el cliente web no tire "Failed to fetch".
       # warden la inyecta automáticamente desde COMP_CF_HOST.
       DOMAIN: "${DOMAIN:-}"
-      # Registro abierto SOLO para crear tu primera cuenta. Después entrá al
-      # panel /admin (con el token de abajo) y ponelo en false para que
-      # nadie más se registre.
-      SIGNUPS_ALLOWED: "true"
+      # Registro cerrado: la bóveda está publicada en internet y con esto en
+      # true cualquiera se podía crear una cuenta. Las cuentas se crean
+      # invitando el email desde /admin (sin SMTP, la persona invitada se
+      # registra directo con ese email).
+      SIGNUPS_ALLOWED: "false"
       # Sin SMTP configurado la verificación de email no puede completarse.
       # Desactivada por defecto — el admin la activa si configura SMTP.
       SIGNUPS_VERIFY: "false"

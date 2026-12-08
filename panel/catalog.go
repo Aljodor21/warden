@@ -29,6 +29,7 @@ type Component struct {
 	Icon        string
 	CFHost      string
 	CFPort      string
+	CFBlock     []string // rutas que el túnel devuelve como 404 (ej. /admin)
 	Note        string
 }
 
@@ -77,6 +78,7 @@ func parseComponentFile(path string) (*Component, error) {
 		"COMP_PATHS":    &c.Paths,
 		"COMP_EXCLUDES": &c.Excludes,
 		"COMP_SECRETS":  &c.Secrets,
+		"COMP_CF_BLOCK": &c.CFBlock,
 	}
 
 	sc := bufio.NewScanner(f)
@@ -184,6 +186,9 @@ func writeComponentFile(path string, c *Component) error {
 	fmt.Fprintf(&b, "COMP_ICON=\"%s\"\n", escape(c.Icon))
 	fmt.Fprintf(&b, "COMP_CF_HOST=\"%s\"\n", escape(c.CFHost))
 	fmt.Fprintf(&b, "COMP_CF_PORT=\"%s\"\n", escape(c.CFPort))
+	if len(c.CFBlock) > 0 {
+		writeArray(&b, "COMP_CF_BLOCK", c.CFBlock)
+	}
 	fmt.Fprintf(&b, "COMP_NOTE=\"%s\"\n", escape(c.Note))
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
