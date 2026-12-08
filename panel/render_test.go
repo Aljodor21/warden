@@ -175,7 +175,7 @@ func TestSystemFragmentHorario(t *testing.T) {
 		return buf.String()
 	}
 	apagado := render(horarioStatus{})
-	for _, want := range []string{"Deep Sleep Control = Disabled", "Auto On Time = Disabled", `hx-post="/system/horario"`, "Desactivado"} {
+	for _, want := range []string{"Deep Sleep Control = Disabled", "Auto On Time = Disabled", `hx-post="/system/horario" hx-include="#horario-horas"`, "Desactivado"} {
 		if !strings.Contains(apagado, want) {
 			t.Errorf("desactivado: falta %q", want)
 		}
