@@ -38,6 +38,9 @@ type SystemView struct {
 
 	NtfyURL     string // URL del servidor ntfy configurado (vacío = sin alertas)
 	NtfyRunning bool   // el contenedor ntfy está corriendo en este server
+
+	Lan         lanStatus // WARDEN_LAN contra la red real (vacío si 'warden lan' falló)
+	WatchActivo bool      // warden-watch.timer corre: avisa caídas y cambios de red
 }
 
 // ContainerMem: una fila de 'docker stats' — cuánta RAM usa un contenedor
@@ -129,6 +132,8 @@ func (s *server) gatherSystemView() SystemView {
 		}
 	}
 
+	v.Lan, _ = s.lanStatus()
+	v.WatchActivo = watchTimerActive()
 	return v
 }
 

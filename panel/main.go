@@ -209,6 +209,8 @@ func main() {
 	mux.HandleFunc("POST /system/cloudflare-token", s.requireAdmin("system_fragment.html", withSys, s.handleSaveCloudflareToken))
 	mux.HandleFunc("POST /system/reset", s.requireAdmin("system_fragment.html", withSys, s.handleReset))
 	mux.HandleFunc("GET /system/reset-log", s.handleResetLog)
+	mux.HandleFunc("POST /system/lan-apply", s.requireAdmin("system_fragment.html", withSys, s.handleLanApply))
+	mux.HandleFunc("POST /system/watch-install", s.requireAdmin("system_fragment.html", withSys, s.handleWatchInstall))
 	mux.HandleFunc("POST /system/timezone", s.requireAdmin("system_fragment.html", withSys, s.handleSetTimezone))
 	mux.HandleFunc("POST /system/local-toggle", s.requireAdmin("system_fragment.html", withSys, s.handleLocalToggle))
 	mux.HandleFunc("POST /system/ntfy-url", s.requireAdmin("system_fragment.html", withSys, s.handleNtfyURLSave))
