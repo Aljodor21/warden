@@ -53,6 +53,7 @@ type BackupsView struct {
 	HasBackupDisk  bool   // ya hay un disco con el marcador de warden — activar el timer no preguntará nada
 	DiskMounted    bool   // hay un disco de backup MONTADO ahora mismo
 	MissingPass    bool   // el passfile de restic no existe — mostrar formulario para ingresarlo
+	VerifyOK       string // fecha del último restic check exitoso ("" = ninguno registrado)
 
 	BackupRuns []BackupRun // cada corrida real (files+db juntos), para elegir cuál restaurar
 
@@ -306,6 +307,9 @@ func humanAgo(t time.Time) string {
 func (s *server) gatherBackupsView() BackupsView {
 	v := BackupsView{Disks: listDisks(), BackupMount: backupMount()}
 	v.TimerInstalled, v.TimerActive, v.TimerNext, v.TimerLast = timerInfo()
+	if b, err := os.ReadFile("/var/lib/warden/verify-ok"); err == nil { // lo escribe 'warden verify'
+		v.VerifyOK = strings.TrimSpace(string(b))
+	}
 
 	// Qué apps respalda el backup automático (con el estado de su toggle).
 	// Se arma siempre, aunque no haya disco/repo todavía.

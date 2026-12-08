@@ -105,22 +105,54 @@ warden_backup() {
   warden_notify "Backup completado" "Snapshot guardado correctamente. Repositorio: $repo" "default" "white_check_mark"
 }
 
+# Fecha (mtime) del último restic check exitoso. La leen watch, doctor y el panel.
+VERIFY_OK_FILE="/var/lib/warden/verify-ok"
+VERIFY_MAX_DAYS=3
+
 # warden_verify — comprueba la integridad del repositorio (restic check).
 warden_verify() {
-  local mount repo passfile
+  local mount repo passfile out rc=0
   mount="${WARDEN_BACKUP_MOUNT:-/mnt/warden-backup}"
   repo="$mount/restic-repo"
   passfile="${RESTIC_PASS_FILE:-/root/.warden-restic-password}"
   [ -d "$repo" ]     || die "No hay repositorio en $repo"
   [ -f "$passfile" ] || die "Falta la contraseña restic ($passfile)"
+  local r=(docker run --rm -e RESTIC_PASSWORD_FILE=/pass -v "$passfile:/pass:ro" -v "$repo:/repo" restic/restic -r /repo)
+
+  # Un restic que muere a la mitad (apagón, contenedor matado) deja su candado
+  # y el check, que pide uno exclusivo, falla para siempre. unlock solo borra
+  # candados viejos (30 min sin refrescar): el de un backup en curso queda.
+  log "Quitando candados viejos (restic unlock)"
+  "${r[@]}" unlock || warn "restic unlock falló; sigo con el check"
+
   log "Verificando integridad (restic check)"
-  if ! docker run --rm -e RESTIC_PASSWORD_FILE=/pass \
-      -v "$passfile:/pass:ro" -v "$repo:/repo" restic/restic -r /repo check; then
-    warden_notify "Verificación fallida" "restic check detectó errores en el repositorio de backup. Revisá los logs." "urgent" "rotating_light,floppy_disk"
+  # --retry-lock: si justo corre el backup de la hora, espera a que termine.
+  out="$("${r[@]}" check --retry-lock 20m 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  if [ "$rc" -ne 0 ]; then
+    if _verify_era_candado "$out"; then
+      # No es daño: no se pudo revisar. Si se repite, watch avisa a los 3 días.
+      die "restic check no pudo tomar el candado del repositorio (no es daño). Se reintenta en la próxima corrida."
+    fi
+    warden_notify "Backup dañado" "restic check encontró errores en $repo. Revisá: journalctl -u warden-verify" "urgent" "rotating_light,floppy_disk"
     die "restic check falló — el repositorio puede estar dañado"
   fi
+  mkdir -p "$(dirname "$VERIFY_OK_FILE")"
+  date '+%F %T' > "$VERIFY_OK_FILE"
+  chmod 644 "$VERIFY_OK_FILE"
   ok "Repositorio íntegro"
   warden_notify "Verificación OK" "El repositorio de backup está íntegro." "low" "floppy_disk"
+}
+
+# ¿El check falló por un candado y no por errores en los datos?
+_verify_era_candado() {
+  grep -qE "repository is already locked|unable to create lock" <<<"$1"
+}
+
+# Días desde el último check exitoso; falla si nunca hubo uno.
+verify_dias_sin_ok() {
+  [ -f "$VERIFY_OK_FILE" ] || return 1
+  echo $(( ( $(date +%s) - $(stat -c %Y "$VERIFY_OK_FILE") ) / 86400 ))
 }
 
 # warden_backup_toggle <tag> <on|off> — incluye (on) o excluye (off) un
