@@ -103,10 +103,10 @@ warden_horario_apagar() {
   despertar="$(_horario_proximo "$PRENDER")" || die "No pude calcular la hora de encendido"
   # -m no: solo programa la alarma, no suspende. -u: el RTC está en UTC.
   if ! run "rtcwake -m no -u -t $despertar"; then
-    warden_notify "Apagado cancelado" "No pude programar el encendido de las $PRENDER, así que no apago." "high" "warning"
+    warden_notify "Apagado cancelado" "No pude programar el encendido de las $PRENDER, así que no apago." "high"
     die "rtcwake falló: no apago para no dejar el servidor apagado sin encendido programado"
   fi
-  warden_notify "Apagando el servidor" "Vuelve a prender a las $PRENDER." "low" "zzz"
+  warden_notify "Apagando el servidor" "Vuelve a prender a las $PRENDER." "low"
   log "Apagando; prende $(date -d "@$despertar" '+%F %R')"
   run "systemctl poweroff"
 }

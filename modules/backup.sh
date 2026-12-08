@@ -25,11 +25,11 @@ warden_backup() {
   dry="${WARDEN_DRY_RUN:-0}"
 
   if [ ! -d "$repo" ]; then
-    warden_notify "Backup fallido" "No hay repositorio en $repo. ¿Está montado el disco de backup?" "high" "rotating_light"
+    warden_notify "Backup fallido" "No hay repositorio en $repo. ¿Está montado el disco de backup?" "high"
     die "No hay repositorio en $repo (¿montaste el disco de backup?)"
   fi
   if [ ! -f "$passfile" ]; then
-    warden_notify "Backup fallido" "Falta la contraseña restic ($passfile)." "high" "rotating_light"
+    warden_notify "Backup fallido" "Falta la contraseña restic ($passfile)." "high"
     die "Falta la contraseña restic ($passfile)"
   fi
   mkdir -p "$dumps"
@@ -102,7 +102,7 @@ warden_backup() {
 
   rm -rf "$dumps"
   ok "Backup completo en $repo"
-  warden_notify "Backup completado" "Snapshot guardado correctamente. Repositorio: $repo" "default" "white_check_mark"
+  warden_notify "Backup completado" "Snapshot guardado correctamente. Repositorio: $repo" "default"
 }
 
 # Fecha (mtime) del último restic check exitoso. La leen watch, doctor y el panel.
@@ -134,14 +134,14 @@ warden_verify() {
       # No es daño: no se pudo revisar. Si se repite, watch avisa a los 3 días.
       die "restic check no pudo tomar el candado del repositorio (no es daño). Se reintenta en la próxima corrida."
     fi
-    warden_notify "Backup dañado" "restic check encontró errores en $repo. Revisá: journalctl -u warden-verify" "urgent" "rotating_light,floppy_disk"
+    warden_notify "Backup dañado" "restic check encontró errores en $repo. Revisá: journalctl -u warden-verify" "urgent"
     die "restic check falló — el repositorio puede estar dañado"
   fi
   mkdir -p "$(dirname "$VERIFY_OK_FILE")"
   date '+%F %T' > "$VERIFY_OK_FILE"
   chmod 644 "$VERIFY_OK_FILE"
   ok "Repositorio íntegro"
-  warden_notify "Verificación OK" "El repositorio de backup está íntegro." "low" "floppy_disk"
+  warden_notify "Verificación OK" "El repositorio de backup está íntegro." "low"
 }
 
 # ¿El check falló por un candado y no por errores en los datos?
