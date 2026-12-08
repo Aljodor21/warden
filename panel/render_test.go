@@ -163,3 +163,30 @@ func TestBackupsMuestraUltimaVerificacion(t *testing.T) {
 		}
 	}
 }
+
+// La tarjeta de horario siempre muestra el aviso del BIOS, y el botón
+// Desactivar solo cuando está activo.
+func TestSystemFragmentHorario(t *testing.T) {
+	render := func(h horarioStatus) string {
+		var buf bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&buf, "system_fragment.html", map[string]any{"Sys": SystemView{Horario: h}}); err != nil {
+			t.Fatalf("render falló: %v", err)
+		}
+		return buf.String()
+	}
+	apagado := render(horarioStatus{})
+	for _, want := range []string{"Deep Sleep Control = Disabled", "Auto On Time = Disabled", `hx-post="/system/horario"`, "Desactivado"} {
+		if !strings.Contains(apagado, want) {
+			t.Errorf("desactivado: falta %q", want)
+		}
+	}
+	if strings.Contains(apagado, "/system/horario-off") {
+		t.Error("desactivado no debe ofrecer Desactivar")
+	}
+	activo := render(horarioStatus{Activo: true, Apagar: "23:30", Prender: "07:00"})
+	for _, want := range []string{"/system/horario-off", "<strong>23:30</strong>", `value="07:00"`} {
+		if !strings.Contains(activo, want) {
+			t.Errorf("activo: falta %q", want)
+		}
+	}
+}

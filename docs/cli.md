@@ -43,6 +43,9 @@ warden <cmd>    # ejecutar un subcomando directamente
 | `watch install` | Activa el timer de `watch` (cada 5 min) | Sistema → Activar avisos |
 | `firewall [--lan <red>]` | Vuelve a aplicar las reglas de LAN de ufw (panel, SSH, Samba). Con `--lan` guarda esa red en `site.conf` primero. Solo acepta redes privadas y borra únicamente las reglas que puso warden | Sistema → Aplicar red |
 | `lan` | Muestra en JSON la red configurada (`WARDEN_LAN`) y la detectada | Sistema → Red de la casa |
+| `horario` | Estado del apagado/encendido automático (JSON) | Sistema → Apagado y encendido automático |
+| `horario on <apagar> <prender>` | Apaga cada día a la hora `apagar` (HH:MM), esperando a que termine un backup en curso, y deja programado con `rtcwake` el encendido a la hora `prender`. Si no puede programar el encendido, no apaga. Requiere en el BIOS Deep Sleep Control y Auto On Time desactivados | Sistema → Activar |
+| `horario off` | Desactiva el horario y borra la alarma del RTC | Sistema → Desactivar |
 | `notify-url <url>` | Guarda la URL del servidor ntfy para las alertas push | Sistema → ntfy |
 | `homepage` | Regenera la configuración de Homepage y la recarga | — |
 

@@ -108,3 +108,21 @@ func TestSameOriginCortaCSRF(t *testing.T) {
 		}
 	}
 }
+
+// Activar o desactivar el horario apaga el servidor: sin modo admin no corre.
+func TestHorarioPideAdmin(t *testing.T) {
+	s := &server{adminSess: newAdminSessions(), passwordHash: "x"}
+	sinDatos := func() map[string]any { return map[string]any{"Sys": SystemView{}} }
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /system/horario", s.requireAdmin("system_fragment.html", sinDatos, s.handleHorarioOn))
+	mux.HandleFunc("POST /system/horario-off", s.requireAdmin("system_fragment.html", sinDatos, s.handleHorarioOff))
+	for _, ruta := range []string{"/system/horario", "/system/horario-off"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", ruta, strings.NewReader("apagar=23:30&prender=07:00"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		mux.ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), "Desbloqueá el modo admin") {
+			t.Errorf("%s sin admin no pidió el modo admin", ruta)
+		}
+	}
+}
