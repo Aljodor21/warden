@@ -127,3 +127,25 @@ func TestNewDeployDoneHidesRunnerFormWhenRegistered(t *testing.T) {
 		t.Error("sin runner debe ofrecerse el formulario")
 	}
 }
+
+// La tarjeta de red de Sistema: si WARDEN_LAN ya no es la red real, avisa y
+// ofrece aplicar la detectada; si coincide, no ofrece nada.
+func TestSystemFragmentAvisaCambioDeRed(t *testing.T) {
+	render := func(sys SystemView) string {
+		var buf bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&buf, "system_fragment.html", map[string]any{"Sys": sys}); err != nil {
+			t.Fatalf("render falló: %v", err)
+		}
+		return buf.String()
+	}
+	cambio := render(SystemView{Lan: lanStatus{Configurada: "192.168.1.0/24", Detectada: "192.168.0.0/24"}})
+	for _, want := range []string{"La red cambió", "192.168.1.0/24", `hx-post="/system/lan-apply"`, "Aplicar 192.168.0.0/24", `hx-post="/system/watch-install"`} {
+		if !strings.Contains(cambio, want) {
+			t.Errorf("con la red cambiada falta %q", want)
+		}
+	}
+	igual := render(SystemView{Lan: lanStatus{Configurada: "192.168.0.0/24", Detectada: "192.168.0.0/24", Coincide: true}, WatchActivo: true})
+	if strings.Contains(igual, "/system/lan-apply") || strings.Contains(igual, "/system/watch-install") {
+		t.Error("con la red correcta y los avisos activos no debe ofrecer botones")
+	}
+}

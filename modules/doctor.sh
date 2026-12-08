@@ -24,6 +24,8 @@ warden_doctor() {
   _ck "Timer de backup activo"        systemctl is-active --quiet warden-backup.timer
   _ck "Timer de verify activo"        systemctl is-active --quiet warden-verify.timer
   _ck "Firewall ufw activo"           bash -c "ufw status 2>/dev/null | grep -q 'Status: active'"
+  _ck "Timer de watch activo"         systemctl is-active --quiet warden-watch.timer
+  _ck "WARDEN_LAN coincide con la red real" _lan_coincide
 
   echo "Contenedores del dashboard:"
   for c in homepage backrest ntfy; do

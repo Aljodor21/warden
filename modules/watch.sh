@@ -47,6 +47,27 @@ warden_watch() {
         ;;
     esac
   done < <(catalog_each)
+
+  _watch_lan
+}
+
+# Avisa UNA vez cuando la red del servidor deja de coincidir con WARDEN_LAN
+# (cambio de router, de modo, de subred). Sin esto el firewall sigue abierto
+# para una red que ya no existe y la casa queda afuera sin que nadie avise.
+_watch_lan() {
+  local det conf state="$WATCH_STATE_DIR/lan"
+  [ -n "${WARDEN_LAN:-}" ] || return 0
+  det="$(warden_lan_detect)" || return 0
+  conf="$(_lan_network "$WARDEN_LAN")" || return 0
+  if [ "$det" = "$conf" ]; then
+    rm -f "$state"
+    return 0
+  fi
+  [ "$(cat "$state" 2>/dev/null)" = "$det" ] && return 0
+  warden_notify "La red del servidor cambió" \
+    "El firewall está abierto para $conf, pero el servidor ahora está en $det. Aplicá la red nueva en el panel (Sistema) o con: sudo warden firewall --lan $det" \
+    "high" "warning,globe_with_meridians"
+  echo "$det" > "$state"
 }
 
 # Instala el timer de systemd para monitoreo continuo (cada 5 min).

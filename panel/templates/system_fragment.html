@@ -27,6 +27,34 @@
 
   <div class="statusrow">
     <div>
+      <div class="label">Red de la casa (firewall)</div>
+      {{if not .Sys.Lan.Detectada}}
+      <div class="desc">No pude leer la red del servidor (<code>warden lan</code>).</div>
+      {{else if .Sys.Lan.Coincide}}
+      <div class="desc">El panel, el SSH y Samba están abiertos para <strong>{{.Sys.Lan.Detectada}}</strong>, la red en la que está el servidor.</div>
+      {{else}}
+      <div class="err" style="margin:0.3rem 0">La red cambió: el firewall está abierto para <strong>{{if .Sys.Lan.Configurada}}{{.Sys.Lan.Configurada}}{{else}}ninguna red{{end}}</strong>,
+        pero el servidor ahora está en <strong>{{.Sys.Lan.Detectada}}</strong>. Desde la red de la casa no se puede entrar al panel ni al SSH hasta aplicarla.</div>
+      {{end}}
+      <div class="desc">Avisos automáticos (cambio de red y apps caídas, cada 5 min):
+        <strong>{{if .Sys.WatchActivo}}activos{{else}}apagados{{end}}</strong></div>
+    </div>
+    <div class="acts">
+      {{if and .Sys.Lan.Detectada (not .Sys.Lan.Coincide)}}
+      <form hx-post="/system/lan-apply" hx-target="#system-status" hx-swap="innerHTML">
+        <button class="btn" type="submit">Aplicar {{.Sys.Lan.Detectada}}<span class="spinner"></span></button>
+      </form>
+      {{end}}
+      {{if not .Sys.WatchActivo}}
+      <form hx-post="/system/watch-install" hx-target="#system-status" hx-swap="innerHTML">
+        <button class="btn secondary" type="submit">Activar avisos<span class="spinner"></span></button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+
+  <div class="statusrow">
+    <div>
       <div class="label">Zona horaria</div>
       <div class="desc">Afecta las marcas de tiempo de backups, logs y timers. Zona actual: <strong>{{.Sys.Timezone}}</strong></div>
     </div>

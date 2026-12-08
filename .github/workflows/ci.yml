@@ -39,7 +39,13 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --severity=error \
-            bin/warden bootstrap.sh lib/*.sh modules/*.sh restore/*.sh
+            bin/warden bootstrap.sh lib/*.sh modules/*.sh restore/*.sh tests/*.sh
+
+      - name: Pruebas (tests/*.sh)
+        run: |
+          for f in tests/*.sh; do
+            echo "· $f"; bash "$f"
+          done
 
   # ─────────────────── 2. Panel web (Go) ───────────────────
   # Antes este job NO existía: el panel viajaba a producción sin que nadie
