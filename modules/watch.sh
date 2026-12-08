@@ -49,6 +49,7 @@ warden_watch() {
   done < <(catalog_each)
 
   _watch_lan
+  _watch_verify
 }
 
 # Avisa UNA vez cuando la red del servidor deja de coincidir con WARDEN_LAN
@@ -79,4 +80,19 @@ warden_watch_install() {
   run "systemctl daemon-reload"
   run "systemctl enable --now warden-watch.timer"
   ok "Monitor de contenedores activo (cada 5 min)"
+}
+
+# Avisa una vez por día si pasan más de VERIFY_MAX_DAYS sin un restic check
+# exitoso: cubre el check que falla por candado, el timer apagado y el server
+# apagado a las 4am. Sin archivo todavía (instalación nueva) no avisa.
+_watch_verify() {
+  local dias hoy state="$WATCH_STATE_DIR/verify"
+  dias="$(verify_dias_sin_ok)" || return 0
+  [ "$dias" -gt "$VERIFY_MAX_DAYS" ] || { rm -f "$state"; return 0; }
+  hoy="$(date +%F)"
+  [ "$(cat "$state" 2>/dev/null)" = "$hoy" ] && return 0
+  warden_notify "Backup sin verificar" \
+    "Hace $dias días que restic check no termina bien (último OK: $(cat "$VERIFY_OK_FILE")). Revisá: journalctl -u warden-verify" \
+    "high" "warning,floppy_disk"
+  echo "$hoy" > "$state"
 }

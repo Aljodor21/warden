@@ -149,3 +149,17 @@ func TestSystemFragmentAvisaCambioDeRed(t *testing.T) {
 		t.Error("con la red correcta y los avisos activos no debe ofrecer botones")
 	}
 }
+
+// Backups muestra la fecha del último restic check exitoso.
+func TestBackupsMuestraUltimaVerificacion(t *testing.T) {
+	for _, c := range []struct{ ok, want string }{{"2026-12-08 04:01:12", "2026-12-08 04:01:12"}, {"", "todavía ninguna"}} {
+		var buf bytes.Buffer
+		data := map[string]any{"B": BackupsView{TimerInstalled: true, TimerActive: true, VerifyOK: c.ok}}
+		if err := tmpl.ExecuteTemplate(&buf, "backups_fragment.html", data); err != nil {
+			t.Fatalf("render falló: %v", err)
+		}
+		if !strings.Contains(buf.String(), c.want) {
+			t.Errorf("con VerifyOK=%q falta %q", c.ok, c.want)
+		}
+	}
+}

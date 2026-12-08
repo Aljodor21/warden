@@ -69,6 +69,11 @@
         {{else}}Instalado pero no está corriendo.
         {{end}}
       </div>
+      {{if .B.TimerInstalled}}
+      <div class="desc">Última verificación de integridad OK:
+        <strong>{{if .B.VerifyOK}}{{.B.VerifyOK}}{{else}}todavía ninguna{{end}}</strong>
+        · corre cada noche a las 4am, quita sola los candados viejos y te avisa si pasan más de 3 días sin una buena.</div>
+      {{end}}
     </div>
     {{if .B.TimerActive}}
     <span class="badge on">activo</span>

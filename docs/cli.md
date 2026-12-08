@@ -14,7 +14,7 @@ warden <cmd>    # ejecutar un subcomando directamente
 | `install` | Lanza el instalador (`bootstrap.sh`) | — |
 | `panel` | Instala/recompila/activa `warden-panel` | — |
 | `backup` | Respalda todo el catálogo (restic) | Backups → Hacer backup ahora |
-| `verify` | `restic check` (integridad del repositorio) | — |
+| `verify` | `restic unlock` de candados viejos y luego `restic check`. Si falla por un candado no lo reporta como daño; `watch` avisa si pasan más de 3 días sin un check OK | Backups → Backup automático |
 | `register` | Fija el disco en `/etc/fstab` y activa los timers | Backups → Activar |
 | `restore` | Restaura desde un disco de backup | Backups → Restaurar |
 | `import <fuente> [tag]` | Importa un compose externo al formato warden | Tienda → Pegar compose |

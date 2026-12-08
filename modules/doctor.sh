@@ -23,6 +23,7 @@ warden_doctor() {
   _ck "Contraseña restic (¡escrow!)"  test -f "$passfile"
   _ck "Timer de backup activo"        systemctl is-active --quiet warden-backup.timer
   _ck "Timer de verify activo"        systemctl is-active --quiet warden-verify.timer
+  _ck "restic check OK en los últimos $VERIFY_MAX_DAYS días" _verify_reciente
   _ck "Firewall ufw activo"           bash -c "ufw status 2>/dev/null | grep -q 'Status: active'"
   _ck "Timer de watch activo"         systemctl is-active --quiet warden-watch.timer
   _ck "WARDEN_LAN coincide con la red real" _lan_coincide
@@ -41,4 +42,8 @@ warden_doctor() {
     docker run --rm -e RESTIC_PASSWORD_FILE=/pass -v "$passfile:/pass:ro" -v "$repo:/repo" \
       restic/restic -r /repo snapshots --latest 1 2>/dev/null | tail -n 3 || echo "   (no disponible)"
   fi
+}
+
+_verify_reciente() {
+  local d; d="$(verify_dias_sin_ok)" && [ "$d" -le "$VERIFY_MAX_DAYS" ]
 }
