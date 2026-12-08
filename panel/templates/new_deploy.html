@@ -18,6 +18,9 @@
   <p class="muted">Las apps de CI/CD no entran en el backup/restore automático de warden (su código ya
     vive en GitHub) — si guardan algo importante localmente, respaldalo a mano.</p>
 
+  {{if not .AdminUnlocked}}
+  <div class="err">Desbloqueá el modo admin (botón de arriba a la derecha) para guardar.</div>
+  {{end}}
   <form method="post" action="/new/deploy">
     <label>Nombre — cómo se va a ver en el Dashboard y el Catálogo</label>
     <input name="name" placeholder="Click Counter" required>

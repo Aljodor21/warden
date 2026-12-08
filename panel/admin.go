@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -107,4 +108,26 @@ func (s *server) requireAdmin(tmplName string, extraData func() map[string]any, 
 		}
 		next(w, r)
 	}
+}
+
+// sameOrigin rechaza los POST que vienen de otra pagina (CSRF). Sin esto, una
+// web cualquiera abierta en un navegador conectado al tailnet o a la LAN podria
+// mandar los formularios del panel. Sin Origin ni Referer (curl, scripts) se
+// deja pasar: ahi no hay un navegador ajeno de por medio.
+func sameOrigin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			src := r.Header.Get("Origin")
+			if src == "" {
+				src = r.Header.Get("Referer")
+			}
+			if src != "" {
+				if u, err := url.Parse(src); err != nil || u.Host != r.Host {
+					http.Error(w, "Petición rechazada: no viene del panel.", http.StatusForbidden)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
