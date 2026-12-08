@@ -1137,6 +1137,21 @@
 <td>Sistema → Red de la casa</td>
 </tr>
 <tr>
+<td><code>horario</code></td>
+<td>Estado del apagado/encendido automático (JSON)</td>
+<td>Sistema → Apagado y encendido automático</td>
+</tr>
+<tr>
+<td><code>horario on &lt;apagar&gt; &lt;prender&gt;</code></td>
+<td>Apaga cada día a la hora <code>apagar</code> (HH:MM), esperando a que termine un backup en curso, y deja programado con <code>rtcwake</code> el encendido a la hora <code>prender</code>. Si no puede programar el encendido, no apaga. Requiere en el BIOS Deep Sleep Control y Auto On Time desactivados</td>
+<td>Sistema → Activar</td>
+</tr>
+<tr>
+<td><code>horario off</code></td>
+<td>Desactiva el horario y borra la alarma del RTC</td>
+<td>Sistema → Desactivar</td>
+</tr>
+<tr>
 <td><code>notify-url &lt;url&gt;</code></td>
 <td>Guarda la URL del servidor ntfy para las alertas push</td>
 <td>Sistema → ntfy</td>
