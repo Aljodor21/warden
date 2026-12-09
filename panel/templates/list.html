@@ -48,6 +48,9 @@
       {{else if eq .Update "aldia"}}
       <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>
       {{end}}
+      {{if .Fallo}}
+      <span class="muted" title="El registro no respondió o limitó las consultas (Docker Hub sin cuenta). Se reintenta en la próxima revisión.">no se pudo revisar{{if .Update}} ahora{{end}}</span>
+      {{end}}
       {{if .Running}}
       <button class="btn secondary"
               hx-get="/app/{{.Tag}}/logs"

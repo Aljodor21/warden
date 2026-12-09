@@ -111,7 +111,9 @@ warden_stack_install() {
 
   # Bajar imágenes primero (separado del 'up') para poder inspeccionar el usuario
   # del contenedor y pre-ajustar permisos antes del primer arranque.
-  if [ "${WARDEN_DRY_RUN:-0}" != 1 ]; then
+  # WARDEN_SKIP_PULL=1: 'warden update' ya bajó las imágenes (y falla si no
+  # puede); volver a pedirlas gasta consultas del límite de Docker Hub.
+  if [ "${WARDEN_DRY_RUN:-0}" != 1 ] && [ "${WARDEN_SKIP_PULL:-0}" != 1 ]; then
     if [ -n "$envfile" ]; then
       _compose --env-file "$envfile" -f "$compose" pull 2>&1 || true
     else

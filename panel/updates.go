@@ -15,8 +15,9 @@ import (
 const updatesFile = "/var/lib/warden/updates.json"
 
 type updatesState struct {
-	Revisado string          `json:"revisado"`
-	Apps     map[string]bool `json:"apps"` // true = hay versión nueva
+	Revisado   string         `json:"revisado"`
+	Apps       map[string]any `json:"apps"`        // "nueva" | "aldia" (o true/false en el formato viejo)
+	SinRevisar []string       `json:"sin_revisar"` // la última consulta falló (ej. Docker Hub limitó)
 }
 
 func readUpdates() updatesState {
@@ -27,17 +28,29 @@ func readUpdates() updatesState {
 	return st
 }
 
-// estado para la lista: "nueva", "aldia" o "" (sin revisar / no se pudo).
+// estado para la lista: "nueva", "aldia" o "" (sin datos).
 func (u updatesState) estado(tag string) string {
-	nueva, ok := u.Apps[tag]
-	switch {
-	case !ok:
-		return ""
-	case nueva:
-		return "nueva"
-	default:
+	switch v := u.Apps[tag].(type) {
+	case string:
+		if v == "nueva" || v == "aldia" {
+			return v
+		}
+	case bool:
+		if v {
+			return "nueva"
+		}
 		return "aldia"
 	}
+	return ""
+}
+
+func (u updatesState) fallo(tag string) bool {
+	for _, t := range u.SinRevisar {
+		if t == tag {
+			return true
+		}
+	}
+	return false
 }
 
 var (

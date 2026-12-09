@@ -1,11 +1,11 @@
 {{define "update_log.html"}}
 <div id="update-{{.Tag}}" style="margin:-0.4rem 0 0.8rem" {{if .Running}}hx-get="/app/update-log?tag={{.Tag}}" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
   {{if .Running}}
-  <p class="muted">Actualizando: backup, versión nueva y arranque. Puede tardar unos minutos, no cierres esta página.</p>
+  <p class="muted">Actualizando: descarga, backup y arranque. Puede tardar unos minutos, no cierres esta página.</p>
   {{else if and .Done .OK}}
   <div class="ok-msg">Actualizada y corriendo. <a href="/catalog">Recargar</a></div>
   {{else if .Done}}
-  <div class="err" style="margin:0">La actualización no terminó bien. Revisá el detalle abajo; el backup de antes quedó en el disco.</div>
+  <div class="err" style="margin:0">La actualización no terminó bien. Revisá el detalle abajo. Si falló la descarga, la app no se tocó y sigue funcionando.</div>
   {{end}}
   {{if .Log}}<pre class="logpre" style="max-height:240px; overflow-y:auto; white-space:pre-wrap">{{.Log}}</pre>{{end}}
 </div>

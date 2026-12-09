@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -197,16 +198,18 @@ func TestListaBotonActualizar(t *testing.T) {
 		*Component
 		Running bool
 		Update  string
+		Fallo   bool
 	}
-	render := func(admin bool, update string) string {
+	renderF := func(admin bool, update string, fallo bool) string {
 		var buf bytes.Buffer
 		data := map[string]any{"Page": "catalog", "AdminUnlocked": admin, "Revisado": "2026-12-08 07:30",
-			"Installed": []row{{&Component{Tag: "immich", Name: "Immich"}, true, update}}}
+			"Installed": []row{{&Component{Tag: "immich", Name: "Immich"}, true, update, fallo}}}
 		if err := tmpl.ExecuteTemplate(&buf, "list.html", data); err != nil {
 			t.Fatalf("render falló: %v", err)
 		}
 		return buf.String()
 	}
+	render := func(admin bool, update string) string { return renderF(admin, update, false) }
 	nueva := render(true, "nueva")
 	for _, want := range []string{"versión nueva", `hx-post="/app/immich/update"`, "2026-12-08 07:30", `hx-post="/updates/check"`} {
 		if !strings.Contains(nueva, want) {
@@ -223,11 +226,24 @@ func TestListaBotonActualizar(t *testing.T) {
 	if strings.Contains(render(true, ""), "/app/immich/update") {
 		t.Error("sin revisar no debe ofrecer Actualizar")
 	}
+	// Docker Hub limitó: conserva el botón y avisa que no se pudo revisar.
+	if f := renderF(true, "nueva", true); !strings.Contains(f, "/app/immich/update") || !strings.Contains(f, "no se pudo revisar ahora") {
+		t.Error("con la revisión fallida debe conservar Actualizar y avisar")
+	}
+	if !strings.Contains(renderF(true, "", true), "no se pudo revisar") {
+		t.Error("sin datos y con fallo debe decir que no se pudo revisar")
+	}
 }
 
 func TestUpdatesEstado(t *testing.T) {
-	u := updatesState{Apps: map[string]bool{"immich": true, "ntfy": false}}
-	if u.estado("immich") != "nueva" || u.estado("ntfy") != "aldia" || u.estado("otra") != "" {
-		t.Errorf("estado mal: %q %q %q", u.estado("immich"), u.estado("ntfy"), u.estado("otra"))
+	var u updatesState
+	if err := json.Unmarshal([]byte(`{"apps":{"immich":"nueva","ntfy":"aldia","viejo":true},"sin_revisar":["adguard"]}`), &u); err != nil {
+		t.Fatal(err)
+	}
+	if u.estado("immich") != "nueva" || u.estado("ntfy") != "aldia" || u.estado("viejo") != "nueva" || u.estado("otra") != "" {
+		t.Errorf("estado mal: %q %q %q %q", u.estado("immich"), u.estado("ntfy"), u.estado("viejo"), u.estado("otra"))
+	}
+	if !u.fallo("adguard") || u.fallo("immich") {
+		t.Error("sin_revisar mal leído")
 	}
 }
