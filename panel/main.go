@@ -156,6 +156,9 @@ func main() {
 	mux.HandleFunc("GET /appearance/server-image-file", s.handleServerImageFile)
 	mux.HandleFunc("GET /catalog", s.handleList)
 	mux.HandleFunc("GET /app/{tag}/logs", s.handleAppLogs)
+	mux.HandleFunc("POST /app/{tag}/update", s.requireAdmin("err_inline.html", noExtra, s.handleUpdateStart))
+	mux.HandleFunc("GET /app/update-log", s.handleUpdatePoll)
+	mux.HandleFunc("POST /updates/check", s.requireAdmin("err_inline.html", noExtra, s.handleUpdatesCheck))
 	mux.HandleFunc("GET /app/{tag}/logs/poll", s.handleAppLogsPoll)
 	mux.HandleFunc("GET /app/{tag}/logs/close", s.handleAppLogsClose)
 	mux.HandleFunc("GET /app/{tag}/steps", s.handleAppSteps)
@@ -310,9 +313,11 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	running := runningContainers()
+	upd := readUpdates()
 	type row struct {
 		*Component
 		Running bool
+		Update  string // "nueva", "aldia" o "" (sin revisar)
 	}
 	var installed, deployed []row
 	for _, c := range comps {
@@ -323,7 +328,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		if !isRunning && !siteTags[c.Tag] {
 			continue
 		}
-		rw := row{c, isRunning}
+		rw := row{c, isRunning, upd.estado(c.Tag)}
 		if c.IsDeployed() {
 			deployed = append(deployed, rw)
 		} else {
@@ -331,7 +336,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	render(w, "list.html", map[string]any{
-		"Installed": installed, "Deployed": deployed,
+		"Installed": installed, "Deployed": deployed, "Revisado": upd.Revisado,
 		"Page": "catalog", "AdminUnlocked": s.isAdmin(r),
 		"Saved": r.URL.Query().Get("saved"),
 	})
