@@ -1152,6 +1152,16 @@
 <td>Sistema → Desactivar</td>
 </tr>
 <tr>
+<td><code>updates</code></td>
+<td>Revisa qué apps instaladas tienen versión nueva comparando el digest de su imagen con el del registro (no descarga nada). Guarda el resultado en <code>/var/lib/warden/updates.json</code> y avisa por ntfy de las nuevas. <code>watch</code> lo corre solo una vez al día</td>
+<td>Catálogo → Revisar ahora</td>
+</tr>
+<tr>
+<td><code>update &lt;tag&gt;</code></td>
+<td>Backup, baja la imagen nueva, recrea la app y espera a que arranque (hasta 5 min). Si el backup falla no actualiza. Las apps de CI/CD se actualizan con push a su repo</td>
+<td>Catálogo → Actualizar</td>
+</tr>
+<tr>
 <td><code>notify-url &lt;url&gt;</code></td>
 <td>Guarda la URL del servidor ntfy para las alertas push</td>
 <td>Sistema → ntfy</td>
