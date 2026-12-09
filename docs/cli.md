@@ -46,8 +46,8 @@ warden <cmd>    # ejecutar un subcomando directamente
 | `horario` | Estado del apagado/encendido automático (JSON) | Sistema → Apagado y encendido automático |
 | `horario on <apagar> <prender>` | Apaga cada día a la hora `apagar` (HH:MM), esperando a que termine un backup en curso, y deja programado con `rtcwake` el encendido a la hora `prender`. Si no puede programar el encendido, no apaga. Requiere en el BIOS Deep Sleep Control y Auto On Time desactivados | Sistema → Activar |
 | `horario off` | Desactiva el horario y borra la alarma del RTC | Sistema → Desactivar |
-| `updates` | Revisa qué apps instaladas tienen versión nueva comparando el digest de su imagen con el del registro (no descarga nada). Guarda el resultado en `/var/lib/warden/updates.json` y avisa por ntfy de las nuevas. `watch` lo corre solo una vez al día | Catálogo → Revisar ahora |
-| `update <tag>` | Backup, baja la imagen nueva, recrea la app y espera a que arranque (hasta 5 min). Si el backup falla no actualiza. Las apps de CI/CD se actualizan con push a su repo | Catálogo → Actualizar |
+| `updates` | Revisa qué apps instaladas tienen versión nueva comparando el digest de su imagen con el del registro (no descarga nada). Guarda el resultado en `/var/lib/warden/updates.json` y avisa por ntfy de las nuevas. Si la consulta de una app falla (Docker Hub limita sin cuenta) conserva el último estado y la marca como "no se pudo revisar". `watch` lo corre solo una vez al día | Catálogo → Revisar ahora |
+| `update <tag>` | Baja la imagen nueva (si el registro la bloquea, no toca la app y lo avisa), hace backup, recrea la app sin volver a descargar, espera a que arranque (hasta 5 min) y comprueba que cada contenedor corra la imagen recién bajada. Si el backup falla no actualiza. Las apps de CI/CD se actualizan con push a su repo | Catálogo → Actualizar |
 | `notify-url <url>` | Guarda la URL del servidor ntfy para las alertas push | Sistema → ntfy |
 | `homepage` | Regenera la configuración de Homepage y la recarga | — |
 
