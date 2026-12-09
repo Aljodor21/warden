@@ -26,6 +26,12 @@
   <h2 style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; opacity:0.55">
     Instaladas por warden — warden las levanta y administra enteras
   </h2>
+  <div class="muted" style="display:flex; gap:0.6rem; align-items:center; margin:-0.3rem 0 0.8rem">
+    <span>Versiones revisadas: {{if .Revisado}}{{.Revisado}}{{else}}todavía no{{end}} (se revisan solas una vez al día).</span>
+    <button class="btn secondary" hx-post="/updates/check" hx-target="#updates-msg" hx-disabled-elt="this"
+            {{if not .AdminUnlocked}}disabled title="Desbloqueá el modo admin"{{end}}>Revisar ahora<span class="spinner"></span></button>
+  </div>
+  <div id="updates-msg"></div>
   {{range .Installed}}
   <div class="card">
     <div>
@@ -33,7 +39,15 @@
       <strong>{{.Name}}</strong> <span style="opacity:0.5">({{.Tag}})</span>
       {{if .CFHost}}<div style="margin-top:0.3rem"><a href="https://{{.CFHost}}" target="_blank">https://{{.CFHost}}</a></div>{{end}}
     </div>
-    <div style="display:flex; gap:0.5rem">
+    <div style="display:flex; gap:0.5rem; align-items:center">
+      {{if eq .Update "nueva"}}
+      <span class="badge on">versión nueva</span>
+      <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML" hx-disabled-elt="this"
+              hx-confirm="Actualizar {{.Name}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?"
+              {{if not $.AdminUnlocked}}disabled title="Desbloqueá el modo admin"{{end}}>Actualizar</button>
+      {{else if eq .Update "aldia"}}
+      <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>
+      {{end}}
       {{if .Running}}
       <button class="btn secondary"
               hx-get="/app/{{.Tag}}/logs"
@@ -43,6 +57,7 @@
       <a class="btn secondary" href="/edit/{{.Tag}}">Editar</a>
     </div>
   </div>
+  <div id="update-{{.Tag}}"></div>
   <div id="log-{{.Tag}}"></div>
   {{else}}
   <p class="muted">Ninguna todavía.</p>

@@ -190,3 +190,44 @@ func TestSystemFragmentHorario(t *testing.T) {
 		}
 	}
 }
+
+// Catálogo: el botón Actualizar solo se activa con versión nueva y modo admin.
+func TestListaBotonActualizar(t *testing.T) {
+	type row struct {
+		*Component
+		Running bool
+		Update  string
+	}
+	render := func(admin bool, update string) string {
+		var buf bytes.Buffer
+		data := map[string]any{"Page": "catalog", "AdminUnlocked": admin, "Revisado": "2026-12-08 07:30",
+			"Installed": []row{{&Component{Tag: "immich", Name: "Immich"}, true, update}}}
+		if err := tmpl.ExecuteTemplate(&buf, "list.html", data); err != nil {
+			t.Fatalf("render falló: %v", err)
+		}
+		return buf.String()
+	}
+	nueva := render(true, "nueva")
+	for _, want := range []string{"versión nueva", `hx-post="/app/immich/update"`, "2026-12-08 07:30", `hx-post="/updates/check"`} {
+		if !strings.Contains(nueva, want) {
+			t.Errorf("con versión nueva falta %q", want)
+		}
+	}
+	if !strings.Contains(render(false, "nueva"), `disabled title="Desbloqueá el modo admin">Actualizar`) {
+		t.Error("sin modo admin el botón Actualizar debe salir desactivado")
+	}
+	aldia := render(true, "aldia")
+	if strings.Contains(aldia, "/app/immich/update") || !strings.Contains(aldia, "Al día") {
+		t.Error("al día no debe ofrecer Actualizar")
+	}
+	if strings.Contains(render(true, ""), "/app/immich/update") {
+		t.Error("sin revisar no debe ofrecer Actualizar")
+	}
+}
+
+func TestUpdatesEstado(t *testing.T) {
+	u := updatesState{Apps: map[string]bool{"immich": true, "ntfy": false}}
+	if u.estado("immich") != "nueva" || u.estado("ntfy") != "aldia" || u.estado("otra") != "" {
+		t.Errorf("estado mal: %q %q %q", u.estado("immich"), u.estado("ntfy"), u.estado("otra"))
+	}
+}

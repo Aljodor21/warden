@@ -37,6 +37,8 @@
 #   horario             Estado del apagado/encendido automático (JSON)
 #   horario on A P      [root] Apaga cada día a las A y prende a las P (HH:MM)
 #   horario off         [root] Desactiva el apagado/encendido automático
+#   updates             [root] Revisa qué apps tienen versión nueva (no descarga nada)
+#   update <tag>        [root] Backup, baja la versión nueva de la app y la recrea
 #   notify-url <url>    [root] Guarda la URL del servidor ntfy para alertas push
 #   init-disk <dev>     [root] Prepara un disco NUEVO como destino de backup
 #   disk                Menú de gestión de discos (montar/desmontar/preparar)
@@ -111,6 +113,7 @@ source "$HERE/modules/ntfy.sh"
 # shellcheck source=/dev/null
 source "$HERE/modules/firewall.sh"
 source "$HERE/modules/horario.sh"
+source "$HERE/modules/updates.sh"
 
 CONFIG_DIR="/etc/warden"
 CONFIG_FILE="$CONFIG_DIR/config"
@@ -249,6 +252,8 @@ case "${1:-menu}" in
   firewall)    need_root; warden_firewall "${@:2}" ;;
   lan)         warden_lan_status ;;
   horario)     [ -z "${2:-}" ] || need_root; warden_horario "${@:2}" ;;
+  updates)     need_root; warden_updates_check ;;
+  update)      need_root; warden_update "${2:-}" ;;
   notify-url)  need_root; warden_notify_url_set "${2:-}" ;;
   ntfy)        need_root; warden_ntfy_install ;;
   runner)      need_root; warden_runner "${2:-}" "${3:-}" ;;

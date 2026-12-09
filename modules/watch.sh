@@ -50,6 +50,7 @@ warden_watch() {
 
   _watch_lan
   _watch_verify
+  _watch_updates
 }
 
 # Avisa UNA vez cuando la red del servidor deja de coincidir con WARDEN_LAN
@@ -95,4 +96,12 @@ _watch_verify() {
     "Hace $dias días que restic check no termina bien (último OK: $(cat "$VERIFY_OK_FILE")). Revisá: journalctl -u warden-verify" \
     "high"
   echo "$hoy" > "$state"
+}
+
+# Revisa versiones nuevas una vez al día (watch corre cada 5 min y ya está
+# activo en todos los servers, así no hace falta otro timer).
+_watch_updates() {
+  local f="$UPDATES_FILE"
+  [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt 72000 ] && return 0
+  warden_updates_check >/dev/null 2>&1 || true
 }
