@@ -731,6 +731,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#actualizar-desde-la-imagen-anterior-dpersonsamba" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Actualizar desde la imagen anterior (dperson/samba)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -915,6 +926,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#actualizar-desde-la-imagen-anterior-dpersonsamba" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Actualizar desde la imagen anterior (dperson/samba)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -937,6 +959,11 @@
 
 <h1 id="nas">NAS<a class="headerlink" href="#nas" title="Permanent link">&para;</a></h1>
 <p>La sección NAS gestiona los usuarios de <strong>Samba</strong> (compartición de archivos en red local) sin tocar la terminal.</p>
+<p>Corre en un contenedor con la imagen mantenida <code>ghcr.io/servercontainers/samba</code>, por el puerto 445 (SMB2/SMB3). Lo borrado desde la red va a la papelera oculta <code>.deleted</code> de la carpeta.</p>
+<div class="admonition note">
+<p class="admonition-title">Nombres y claves</p>
+<p>Nombres: minúsculas, números y <code>_</code>, empezando con letra. Claves: letras, números y <code>. _ @ # % + = , ! ? * : / -</code>, sin espacios. Si no ponés clave se genera una.</p>
+</div>
 <h2 id="acciones">Acciones<a class="headerlink" href="#acciones" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -983,9 +1010,11 @@
 </div>
 <h2 id="acceso-por-vpn">Acceso por VPN<a class="headerlink" href="#acceso-por-vpn" title="Permanent link">&para;</a></h2>
 <p>Si tenés Tailscale configurado, podés acceder al NAS desde cualquier lugar usando la IP Tailscale del server (<code>100.x.x.x</code>).</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># CLI — ver usuarios actuales</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>pdbedit<span class="w"> </span>-L
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># CLI — ver usuarios actuales (con -v, también las claves)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>sudo<span class="w"> </span>warden<span class="w"> </span>nas<span class="w"> </span>users
 </code></pre></div>
+<h2 id="actualizar-desde-la-imagen-anterior-dpersonsamba">Actualizar desde la imagen anterior (dperson/samba)<a class="headerlink" href="#actualizar-desde-la-imagen-anterior-dpersonsamba" title="Permanent link">&para;</a></h2>
+<p>Las instalaciones hechas antes de este cambio usaban <code>dperson/samba</code>, abandonada desde 2020. Para pasar a la nueva basta con reinstalar el NAS (Catálogo → NAS) o correr <code>sudo warden nas reload</code>: se regenera la configuración con los mismos usuarios y claves. Los archivos no se tocan: siguen siendo del grupo <code>smb</code> (101), que la imagen nueva usa para escribir.</p>
 
 
 
