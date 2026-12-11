@@ -49,6 +49,7 @@ warden_watch() {
   done < <(catalog_each)
 
   _watch_lan
+  _watch_tailscale
   _watch_verify
   _watch_updates
 }
@@ -70,6 +71,36 @@ _watch_lan() {
     "El firewall está abierto para $conf, pero el servidor ahora está en $det. Aplicá la red nueva en el panel (Sistema) o con: sudo warden firewall --lan $det" \
     "high"
   echo "$det" > "$state"
+}
+
+# Avisa UNA vez si el Subnet Router de Tailscale quedó con otra red (cambio de
+# router) o si su ruta está anunciada pero sin aprobar en Tailscale: en los dos
+# casos el acceso remoto a la casa no funciona y nada más lo dice. Solo avisa.
+_watch_tailscale() {
+  local det route json key title msg state="$WATCH_STATE_DIR/tailscale"
+  [ -f "$TAILSCALE_SUBNET_FILE" ] && has tailscale || return 0
+  route="$(cat "$TAILSCALE_SUBNET_FILE")"
+  det="$(warden_lan_detect)" || return 0
+  json="$(tailscale status --json --peers=false 2>/dev/null)" || return 0  # caído o sin sesión: no se sabe
+  if [ "$det" != "$route" ]; then
+    key="red:$det"; title="Tailscale tiene la red vieja"
+    msg="El Subnet Router anuncia $route, pero el servidor ahora está en $det. Cambialo en el panel (Sistema, Subnet Router) y aprobá la ruta nueva en login.tailscale.com/admin/machines"
+  elif ! _tailscale_ruta_aprobada "$route" <<<"$json"; then
+    key="aprobar:$route"; title="Ruta de Tailscale sin aprobar"
+    msg="El Subnet Router anuncia $route, pero Tailscale no la aprobó: desde afuera no se llega a la red de la casa. Aprobala en login.tailscale.com/admin/machines ($(hostname), Edit route settings)"
+  else
+    rm -f "$state"
+    return 0
+  fi
+  [ "$(cat "$state" 2>/dev/null)" = "$key" ] && return 0
+  warden_notify "$title" "$msg" "high"
+  echo "$key" > "$state"
+}
+
+# Verdadero si Tailscale ya sirve esa ruta (aprobada en la consola).
+# Lee 'tailscale status --json' por stdin.
+_tailscale_ruta_aprobada() {
+  tr -d ' \n\t' | grep -o '"PrimaryRoutes":\[[^]]*\]' | grep -qF "\"$1\""
 }
 
 # Instala el timer de systemd para monitoreo continuo (cada 5 min).

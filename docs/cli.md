@@ -39,7 +39,7 @@ warden <cmd>    # ejecutar un subcomando directamente
 | `init-disk <dev>` | Prepara un disco NUEVO como destino de backup | Backups → Preparar disco |
 | `backup-toggle <tag> on\|off` | Incluye o excluye un componente del backup automático | Backups |
 | `nas <accion> ...` | Usuarios del NAS: `adduser`, `passwd`, `deluser`, `users` | NAS |
-| `watch` | Revisa los contenedores del catálogo y avisa por ntfy si alguno cayó o si la red del servidor dejó de coincidir con `WARDEN_LAN` | — |
+| `watch` | Revisa los contenedores del catálogo y avisa por ntfy si alguno cayó o si la red del servidor dejó de coincidir con `WARDEN_LAN` o con la ruta del Subnet Router de Tailscale, o si esa ruta está sin aprobar en Tailscale. Solo avisa, no cambia nada | — |
 | `watch install` | Activa el timer de `watch` (cada 5 min) | Sistema → Activar avisos |
 | `firewall [--lan <red>]` | Vuelve a aplicar las reglas de LAN de ufw (panel, SSH, Samba). Con `--lan` guarda esa red en `site.conf` primero. Solo acepta redes privadas y borra únicamente las reglas que puso warden | Sistema → Aplicar red |
 | `lan` | Muestra en JSON la red configurada (`WARDEN_LAN`) y la detectada | Sistema → Red de la casa |
