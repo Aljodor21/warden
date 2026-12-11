@@ -23,38 +23,43 @@ _nas_seed() {
   chmod 600 "$NAS_USERS_FILE"
 }
 
-# Regenera el override (usuarios + share compartido) y aplica con el instalador genérico.
-# Sintaxis verificada contra el README de dperson/samba:
-#   -u "nombre;clave"          (uno por usuario)
-#   -s "nombre;/ruta;...;usuarios_separados_por_COMA"
+# Opciones del share: las mismas que tenía con dperson/samba (papelera .deleted,
+# compatibilidad con macOS, archivos 0664 / carpetas 0775 del grupo smb).
+NAS_SHARE_OPTS='read only = no; force user = warden; force group = smb; create mask = 0664; directory mask = 0775; force create mode = 0664; force directory mode = 0775; vfs objects = catia fruit recycle streams_xattr; recycle:repository = .deleted; recycle:keeptree = yes; recycle:versions = yes; recycle:maxsize = 0; veto files = /.apdisk/.DS_Store/.TemporaryItems/.Trashes/desktop.ini/ehthumbs.db/Network Trash Folder/Temporary Items/Thumbs.db/; delete veto files = yes'
+
+# Nombres: van en el nombre de una variable (ACCOUNT_<nombre>) y en sed.
+_nas_name_ok() { [[ "$1" =~ ^[a-z][a-z0-9_]{0,31}$ ]] || { warn "Nombre inválido '$1': minúsculas, números y _ (empieza con letra)"; return 1; }; }
+# Claves: la imagen separa cuentas por espacios e interpreta \ ; compose interpola $.
+_nas_pass_ok() { [[ "$1" =~ ^[A-Za-z0-9._@#%+=,!?*:/-]+$ ]] || { warn "Clave inválida: usá letras, números y . _ @ # % + = , ! ? * : / - (sin espacios)"; return 1; }; }
+
+# Regenera el override (usuarios + share) y aplica con el instalador genérico.
+# Formato de ghcr.io/servercontainers/samba: ACCOUNT_<nombre>=<clave> y
+# SAMBA_VOLUME_CONFIG_<x>="[share]; opción = valor; ..." (';' = salto de línea).
 _nas_apply() {
-  local name pass users_args=() valid=()
+  local name pass valid=()
   while IFS=: read -r name pass; do
     [ -n "$name" ] || continue
-    users_args+=("$name;$pass")
-    valid+=("$name")
+    _nas_name_ok "$name" && _nas_pass_ok "$pass" || die "Usuario '$name' en $NAS_USERS_FILE: cambiale la clave con 'warden nas passwd $name'"
   done < "$NAS_USERS_FILE"
-
-  local valid_csv; valid_csv="$(IFS=,; echo "${valid[*]}")"
-
-  # El compose base NO define USER/SHARE (lo reprocesa la imagen DESPUÉS del
-  # command y nos borraba el share). El 'command' es la única fuente de verdad.
-  # '-p' = arregla los permisos del share para el usuario interno de Samba
-  # (sin esto, el host crea la carpeta como root y nadie puede escribir).
   {
     echo "services:"
     echo "  nas:"
-    echo "    command:"
-    echo "      - \"-p\""
-    local u
-    for u in "${users_args[@]}"; do
-      echo "      - \"-u\""
-      echo "      - \"$u\""
-    done
-    echo "      - \"-s\""
-    echo "      - \"warden;/share;yes;no;no;${valid_csv}\""
+    echo "    environment:"
+    while IFS=: read -r name pass; do
+      [ -n "$name" ] || continue
+      echo "      ACCOUNT_$name: '$pass'"
+      valid+=("$name")
+    done < "$NAS_USERS_FILE"
+    echo "      SAMBA_VOLUME_CONFIG_warden: '[warden]; path = /shares/warden; $NAS_SHARE_OPTS; valid users = ${valid[*]}'"
   } > "$NAS_OVERRIDE"
   chmod 600 "$NAS_OVERRIDE"
+
+  # La imagen no arregla permisos: la carpeta tiene que ser escribible por el
+  # grupo smb (101). En una instalación nueva Docker la crea como root.
+  local share="${WARDEN_DATA:-/srv/warden}/nas"
+  if [ "${WARDEN_DRY_RUN:-0}" != 1 ]; then
+    mkdir -p "$share" && chgrp 101 "$share" && chmod g+rwxs "$share"
+  fi
 
   warden_stack_install nas
 }
@@ -65,6 +70,7 @@ warden_nas_reload() { _nas_seed; _nas_apply; ok "NAS reaplicado"; }
 warden_nas_adduser() {
   local name="$1" pass="${2:-$(openssl rand -hex 12)}"
   [ -n "$name" ] || { warn "Uso: warden nas adduser <nombre> [clave]"; return 1; }
+  _nas_name_ok "$name" && _nas_pass_ok "$pass" || return 1
   _nas_seed
   grep -q "^$name:" "$NAS_USERS_FILE" && { warn "'$name' ya existe (usá: warden nas passwd $name)"; return 1; }
   echo "$name:$pass" >> "$NAS_USERS_FILE"
@@ -75,6 +81,7 @@ warden_nas_adduser() {
 warden_nas_passwd() {
   local name="$1" pass="${2:-$(openssl rand -hex 12)}"
   [ -n "$name" ] || { warn "Uso: warden nas passwd <nombre> [clave]"; return 1; }
+  _nas_name_ok "$name" && _nas_pass_ok "$pass" || return 1
   _nas_seed
   grep -q "^$name:" "$NAS_USERS_FILE" || { warn "No existe '$name' (usá: warden nas adduser)"; return 1; }
   sed -i "s/^$name:.*/$name:$pass/" "$NAS_USERS_FILE"
@@ -85,6 +92,7 @@ warden_nas_passwd() {
 warden_nas_deluser() {
   local name="$1"
   [ -n "$name" ] || { warn "Uso: warden nas deluser <nombre>"; return 1; }
+  _nas_name_ok "$name" || return 1
   [ "$name" = warden ] && { warn "No se puede borrar el usuario por defecto 'warden'"; return 1; }
   _nas_seed
   sed -i "/^$name:/d" "$NAS_USERS_FILE"

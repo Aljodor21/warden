@@ -1,20 +1,29 @@
 # NAS — carpeta compartida por red (Samba), genérico.
 # Carpeta vacía en ${WARDEN_DATA:-/srv/warden}/nas — lista para usar desde el día 1.
+#
+# Imagen mantenida (Samba al día) de ServerContainers. Se usa la de ghcr.io:
+# su autor avisa que hubo imágenes de Docker Hub con nombres parecidos alteradas.
 name: nas
 
 services:
   nas:
-    image: dperson/samba:latest
+    image: ghcr.io/servercontainers/samba:latest
     container_name: nas
     restart: unless-stopped
     ports:
-      - "139:139"
       - "445:445"
-    # SIN USER/SHARE: la imagen reprocesa esas variables de entorno DESPUÉS
-    # del 'command', y eso reescribe (borra) el share definido por nuestros
-    # usuarios. La única fuente de verdad son los flags -u/-s que genera
-    # post-install.sh / 'warden nas' en /etc/warden/nas/docker-compose.override.yml.
+    # Lo fijo vive acá. Los usuarios, sus claves y el share los genera
+    # 'warden nas' en /etc/warden/nas/docker-compose.override.yml.
     environment:
       TZ: "${TZ:-UTC}"
+      # Todo lo que se escribe queda del grupo smb (101), como con la imagen
+      # anterior: los archivos ya existentes siguen siendo editables.
+      GROUP_smb: "101"
+      UID_warden: "1100"
+      GROUPS_warden: "smb"
+      AVAHI_DISABLE: "1"
+      WSDD2_DISABLE: "1"
+      NETBIOS_DISABLE: "1"
+      FAIL_FAST: "1"
     volumes:
-      - "${WARDEN_DATA:-/srv/warden}/nas:/share"
+      - "${WARDEN_DATA:-/srv/warden}/nas:/shares/warden"
