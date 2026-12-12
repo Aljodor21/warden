@@ -1,0 +1,23 @@
+# UpSnap — Wake-on-LAN, apagado por comando y estado (ping) de equipos de la casa.
+name: upsnap
+
+services:
+  upsnap:
+    image: ghcr.io/seriousm4x/upsnap:5
+    container_name: upsnap
+    restart: unless-stopped
+    # Red del host: el paquete mágico es un broadcast a la red de la casa y no
+    # sale desde la red interna de Docker. Por eso no publica puertos y el
+    # firewall sí lo filtra: warden abre el 8090 solo a la LAN.
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW   # ping
+    environment:
+      TZ: "${TZ:-UTC}"
+      UPSNAP_HTTP_LISTEN: "0.0.0.0:8090"
+    volumes:
+      - "${WARDEN_DATA:-/srv/warden}/upsnap:/app/pb_data"
+      # Llave para apagar equipos por SSH (la genera post-install.sh).
+      - "/etc/warden/upsnap/ssh:/keys:ro"

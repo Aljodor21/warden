@@ -25,6 +25,15 @@ Estas apps tienen `docker-compose.yml` y configuración optimizada en `stacks/`:
 | Docmost | Wiki colaborativa |
 | Excalidraw | Pizarra colaborativa |
 | ntfy | Servidor de alertas push |
+| UpSnap | Prender (Wake-on-LAN), apagar y ver el estado de otros equipos de la casa. Puerto 8090, solo casa y Tailscale |
+
+### UpSnap: prender y apagar un PC con Windows
+
+1. En el PC: activar Wake on LAN en el BIOS y en la tarjeta de red, apagar el Inicio rápido (`powercfg /h off`) y, si UpSnap tiene que ver si está prendido, permitir el ping desde la red de la casa.
+2. Al instalar UpSnap, warden genera la llave `/etc/warden/upsnap/ssh/id_ed25519` y muestra la línea para pegar en `C:\ProgramData\ssh\administrators_authorized_keys` (con OpenSSH Server activo). La línea lleva `command="shutdown /s /t 0"`: con esa llave solo se puede apagar el PC.
+3. En UpSnap, en el equipo, el comando de apagado es `ssh -i /keys/id_ed25519 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/app/pb_data/known_hosts <usuario>@<ip>`.
+
+Creá el usuario admin de UpSnap apenas lo instales: el primero que entra lo crea.
 
 ## Instalar desde un Compose propio
 
