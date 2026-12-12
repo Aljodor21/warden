@@ -37,7 +37,8 @@ warden_firewall_install() {
 _firewall_lan_allow() {
   local lan="$1" p
   run "ufw allow from '$lan' to any port 22 proto tcp comment 'SSH LAN'"
-  for p in 80 9090 7575 9898 8080; do
+  # 8090: UpSnap, que usa la red del host y por eso no lo abre Docker.
+  for p in 80 9090 7575 9898 8080 8090; do
     run "ufw allow from '$lan' to any port $p proto tcp comment 'warden panel'"
   done
   if command -v smbd >/dev/null 2>&1; then

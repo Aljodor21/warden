@@ -1,0 +1,15 @@
+# UpSnap — prender (Wake-on-LAN), apagar y ver el estado de otros equipos de la casa.
+COMP_NAME="UpSnap (prender y apagar equipos)"
+COMP_TAG="upsnap"
+COMP_KIND="none"
+COMP_PATHS=( "${WARDEN_DATA:-/srv/warden}/upsnap" )
+COMP_EXCLUDES=()
+COMP_DB_TYPE=""
+COMP_INSTALL="stacks/upsnap/docker-compose.yml"
+COMP_CONTAINER="upsnap"
+COMP_SECRETS=()
+COMP_ICON="mdi-power"
+# Sin subdominio: su botón de apagar ejecuta comandos en la red de la casa.
+COMP_CF_HOST=""
+COMP_CF_PORT="8090"
+COMP_NOTE="Página en el puerto 8090 (casa y Tailscale, nunca internet). Al instalar, entrá enseguida y creá el usuario admin: el primero que entra lo crea. Para apagar un Windows por SSH, warden genera una llave en /etc/warden/upsnap (ver la salida de la instalación)."
