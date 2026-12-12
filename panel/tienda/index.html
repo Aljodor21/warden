@@ -634,6 +634,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Apps con receta curada">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upsnap-prender-y-apagar-un-pc-con-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UpSnap: prender y apagar un PC con Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -902,6 +919,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Apps con receta curada">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upsnap-prender-y-apagar-un-pc-con-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        UpSnap: prender y apagar un PC con Windows
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -976,8 +1010,19 @@
 <td>ntfy</td>
 <td>Servidor de alertas push</td>
 </tr>
+<tr>
+<td>UpSnap</td>
+<td>Prender (Wake-on-LAN), apagar y ver el estado de otros equipos de la casa. Puerto 8090, solo casa y Tailscale</td>
+</tr>
 </tbody>
 </table>
+<h3 id="upsnap-prender-y-apagar-un-pc-con-windows">UpSnap: prender y apagar un PC con Windows<a class="headerlink" href="#upsnap-prender-y-apagar-un-pc-con-windows" title="Permanent link">&para;</a></h3>
+<ol>
+<li>En el PC: activar Wake on LAN en el BIOS y en la tarjeta de red, apagar el Inicio rápido (<code>powercfg /h off</code>) y, si UpSnap tiene que ver si está prendido, permitir el ping desde la red de la casa.</li>
+<li>Al instalar UpSnap, warden genera la llave <code>/etc/warden/upsnap/ssh/id_ed25519</code> y muestra la línea para pegar en <code>C:\ProgramData\ssh\administrators_authorized_keys</code> (con OpenSSH Server activo). La línea lleva <code>command="shutdown /s /t 0"</code>: con esa llave solo se puede apagar el PC.</li>
+<li>En UpSnap, en el equipo, el comando de apagado es <code>ssh -i /keys/id_ed25519 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/app/pb_data/known_hosts &lt;usuario&gt;@&lt;ip&gt;</code>.</li>
+</ol>
+<p>Creá el usuario admin de UpSnap apenas lo instales: el primero que entra lo crea.</p>
 <h2 id="instalar-desde-un-compose-propio">Instalar desde un Compose propio<a class="headerlink" href="#instalar-desde-un-compose-propio" title="Permanent link">&para;</a></h2>
 <p>Al final de la tienda hay un campo para pegar un <code>docker-compose.yml</code> propio o una URL que lo contenga. warden lo importa, extrae el nombre del contenedor, los volúmenes y los puertos, y lo registra en el catálogo.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Equivalente en CLI</span>
