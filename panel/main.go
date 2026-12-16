@@ -190,18 +190,18 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /new/deploy", s.requireAdmin(s.handleNewDeploySave))
 	mux.HandleFunc("POST /new/deploy/check-runner", s.handleCheckRunner)
 	mux.HandleFunc("POST /runner/register", s.requireAdmin(s.handleRunnerRegisterStart))
-	mux.HandleFunc("GET /runner/register-log", s.handleRunnerRegisterPoll)
+	mux.HandleFunc("GET /runner/register-log", s.runnerReg.logHandler("runner_register_log.html"))
 	mux.HandleFunc("POST /catalog/install/{tag}", s.requireAdmin(s.handleCatalogInstallStart))
 	mux.HandleFunc("GET /catalog/install-log", s.handleCatalogInstallPoll)
 	mux.HandleFunc("POST /backups/restore", s.requireAdmin(s.handleRestoreStart))
 	mux.HandleFunc("POST /backups/restore-from", s.requireAdmin(s.handleRestoreFromSnapshot))
-	mux.HandleFunc("GET /backups/restore-log", s.handleRestorePoll)
+	mux.HandleFunc("GET /backups/restore-log", s.restoreProc.logHandler("restore_log.html"))
 	mux.HandleFunc("POST /publish", s.requireAdmin(s.handlePublish))
-	mux.HandleFunc("GET /publish-log", s.handlePublishPoll)
+	mux.HandleFunc("GET /publish-log", s.publishProc.logHandler("publish_log.html"))
 	mux.HandleFunc("GET /tienda", s.handleTienda)
 	mux.HandleFunc("POST /tienda/install", s.requireAdmin(s.handleTiendaInstall))
 	mux.HandleFunc("POST /tienda/import", s.requireAdmin(s.handleTiendaImport))
-	mux.HandleFunc("GET /tienda/import-log", s.handleTiendaImportLog)
+	mux.HandleFunc("GET /tienda/import-log", s.tiendaProc.logHandler("tienda_log.html"))
 	mux.HandleFunc("GET /nas", s.handleNAS)
 	mux.HandleFunc("POST /nas/add", s.requireAdmin(s.handleNASAdd))
 	mux.HandleFunc("POST /nas/del", s.requireAdmin(s.handleNASDel))
@@ -218,10 +218,10 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("POST /system/secrets-save", s.requireAdmin(s.handleSecretsSave))
 	mux.HandleFunc("POST /system/cloudflare-init", s.requireAdmin(s.handleCloudflareInitStart))
 	mux.HandleFunc("POST /system/cloudflare-reset", s.requireAdmin(s.handleCloudflareReset))
-	mux.HandleFunc("GET /system/cloudflare-log", s.handleCloudflareInitPoll)
+	mux.HandleFunc("GET /system/cloudflare-log", s.cfInit.logHandler("cloudflare_log.html"))
 	mux.HandleFunc("POST /system/cloudflare-token", s.requireAdmin(s.handleSaveCloudflareToken))
 	mux.HandleFunc("POST /system/reset", s.requireAdmin(s.handleReset))
-	mux.HandleFunc("GET /system/reset-log", s.handleResetLog)
+	mux.HandleFunc("GET /system/reset-log", s.resetProc.logHandler("reset_log.html"))
 	mux.HandleFunc("POST /system/horario", s.requireAdmin(s.handleHorarioOn))
 	mux.HandleFunc("POST /system/horario-off", s.requireAdmin(s.handleHorarioOff))
 	mux.HandleFunc("POST /system/lan-apply", s.requireAdmin(s.handleLanApply))
@@ -241,13 +241,13 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("/files", s.handleFiles)
 	mux.HandleFunc("POST /backups/toggle", s.requireAdmin(s.handleBackupToggle))
 	mux.HandleFunc("POST /backups/now", s.requireAdmin(s.handleBackupNow))
-	mux.HandleFunc("GET /backups/now-log", s.handleBackupNowLog)
+	mux.HandleFunc("GET /backups/now-log", s.backupProc.logHandler("backup_log.html"))
 	mux.HandleFunc("POST /backups/register-timer", s.requireAdmin(s.handleRegisterTimer))
 	mux.HandleFunc("POST /backups/set-passfile", s.requireAdmin(s.handleSetPassfile))
 	mux.HandleFunc("POST /backups/disk/mount", s.requireAdmin(s.handleDiskMount))
 	mux.HandleFunc("POST /backups/disk/unmount", s.requireAdmin(s.handleDiskUnmount))
 	mux.HandleFunc("POST /backups/disk/prepare", s.requireAdmin(s.handleDiskPrepare))
-	mux.HandleFunc("GET /backups/disk/prepare-log", s.handleDiskPrepareLog)
+	mux.HandleFunc("GET /backups/disk/prepare-log", s.diskPrep.logHandler("disk_prep_log.html"))
 	mux.Handle("GET /static/", http.FileServer(http.FS(staticFS)))
 	return sameOrigin(mux)
 }
@@ -564,11 +564,6 @@ func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	logText, running, done := s.publishProc.snapshot()
 	render(w, "publish.html", map[string]any{"Log": logText, "Running": running, "Done": done})
-}
-
-func (s *server) handlePublishPoll(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.publishProc.snapshot()
-	render(w, "publish_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
 }
 
 // handleDeleteApp decide QUÉ hacer al pedir borrar una app. Solo se puede

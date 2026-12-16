@@ -584,11 +584,6 @@ func (s *server) handleBackupNow(w http.ResponseWriter, r *http.Request) {
 	render(w, "backups_fragment.html", map[string]any{"B": s.gatherBackupsView(), "Running": true})
 }
 
-func (s *server) handleBackupNowLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.backupProc.snapshot()
-	render(w, "backup_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
-}
-
 // Activar el timer es rápido y seguro de ejecutar sin TTY SOLO si ya hay un
 // disco de backup detectado (si no, 'warden register' pregunta cuál usar —
 // el botón ni aparece en ese caso, ver gatherBackupsView/HasBackupDisk).
@@ -679,13 +674,6 @@ func (s *server) handleDiskPrepare(w http.ResponseWriter, r *http.Request) {
 		s.invalidateSnapCache()
 	}()
 	render(w, "disk_prep_log.html", map[string]any{"Running": true})
-}
-
-func (s *server) handleDiskPrepareLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.diskPrep.snapshot()
-	render(w, "disk_prep_log.html", map[string]any{
-		"Log": logText, "Running": running, "Done": done,
-	})
 }
 
 func runDiskPrepare(ctx context.Context, proc *bgProcess, dev, mount, passfile string) {

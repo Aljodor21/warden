@@ -70,16 +70,7 @@ func (s *server) handleCloudflareInitStart(w http.ResponseWriter, r *http.Reques
 			runInBackground(ctx, &s.cfInit, "sudo", s.wardenBin, "cloudflare-init")
 		}()
 	}
-	s.renderCloudflareLog(w)
-}
-
-func (s *server) handleCloudflareInitPoll(w http.ResponseWriter, r *http.Request) {
-	s.renderCloudflareLog(w)
-}
-
-func (s *server) renderCloudflareLog(w http.ResponseWriter) {
-	logText, running, done := s.cfInit.snapshot()
-	render(w, "cloudflare_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
+	s.cfInit.renderLog(w, "cloudflare_log.html")
 }
 
 // cloudflareTunnelID lee el ID del túnel configurado, si hay uno (solo

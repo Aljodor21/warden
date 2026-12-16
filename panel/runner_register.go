@@ -24,14 +24,5 @@ func (s *server) handleRunnerRegisterStart(w http.ResponseWriter, r *http.Reques
 			runInBackground(ctx, &s.runnerReg, "sudo", s.wardenBin, "runner", install, token)
 		}()
 	}
-	s.renderRunnerRegisterLog(w)
-}
-
-func (s *server) handleRunnerRegisterPoll(w http.ResponseWriter, r *http.Request) {
-	s.renderRunnerRegisterLog(w)
-}
-
-func (s *server) renderRunnerRegisterLog(w http.ResponseWriter) {
-	logText, running, done := s.runnerReg.snapshot()
-	render(w, "runner_register_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
+	s.runnerReg.renderLog(w, "runner_register_log.html")
 }

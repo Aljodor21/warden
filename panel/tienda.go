@@ -73,8 +73,7 @@ func (s *server) doInstallOnly(w http.ResponseWriter, tag string) {
 			_ = ins.Run()
 		}()
 	}
-	logText, running, done := s.tiendaProc.snapshot()
-	render(w, "tienda_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
+	s.tiendaProc.renderLog(w, "tienda_log.html")
 }
 
 // doImportInstall corre 'warden import' y, si sale bien, 'install-component' en
@@ -118,11 +117,5 @@ func (s *server) doImportInstall(w http.ResponseWriter, composeText, url, tag st
 			_ = ins.Run()
 		}()
 	}
-	logText, running, done := s.tiendaProc.snapshot()
-	render(w, "tienda_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
-}
-
-func (s *server) handleTiendaImportLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.tiendaProc.snapshot()
-	render(w, "tienda_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
+	s.tiendaProc.renderLog(w, "tienda_log.html")
 }

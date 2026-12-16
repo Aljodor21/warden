@@ -549,11 +549,6 @@ func (s *server) handleReset(w http.ResponseWriter, r *http.Request) {
 	render(w, "reset_log.html", map[string]any{"Running": true})
 }
 
-func (s *server) handleResetLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.resetProc.snapshot()
-	render(w, "reset_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
-}
-
 func (s *server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
 	tz := strings.TrimSpace(r.FormValue("tz"))
 	loc, err := time.LoadLocation(tz)

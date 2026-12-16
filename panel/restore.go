@@ -56,11 +56,7 @@ func (s *server) handleRestoreStart(w http.ResponseWriter, r *http.Request) {
 			runInBackground(ctx, &s.restoreProc, "sudo", "env", "WARDEN_RESTORE_AUTO=1", s.wardenBin, "restore")
 		}()
 	}
-	s.renderRestoreLog(w)
-}
-
-func (s *server) handleRestorePoll(w http.ResponseWriter, r *http.Request) {
-	s.renderRestoreLog(w)
+	s.restoreProc.renderLog(w, "restore_log.html")
 }
 
 // handleRestoreFromSnapshot: "Restaurar desde esta corrida" — igual que
@@ -89,10 +85,5 @@ func (s *server) handleRestoreFromSnapshot(w http.ResponseWriter, r *http.Reques
 			runInBackground(ctx, &s.restoreProc, "sudo", cmdArgs...)
 		}()
 	}
-	s.renderRestoreLog(w)
-}
-
-func (s *server) renderRestoreLog(w http.ResponseWriter) {
-	logText, running, done := s.restoreProc.snapshot()
-	render(w, "restore_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
+	s.restoreProc.renderLog(w, "restore_log.html")
 }
