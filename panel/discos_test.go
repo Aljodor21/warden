@@ -150,14 +150,8 @@ func TestPrepararDiscoHandler(t *testing.T) {
 	if b := preparar("/dev/sdd"); !strings.Contains(b, `hx-trigger="every`) {
 		t.Errorf("muestra el progreso:\n%.300s", b)
 	}
-	for i := 0; i < 100; i++ {
-		if log, _, done := s.diskPrep.snapshot(); done {
-			if !strings.Contains(log, "Particionando /dev/sdd") || !strings.Contains(log, "ERROR") {
-				t.Errorf("la tarea debe haber corrido sobre /dev/sdd:\n%s", log)
-			}
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	if log := esperarTarea(t, &s.diskPrep); !strings.Contains(log, "Particionando /dev/sdd") || !strings.Contains(log, "ERROR") {
+		t.Errorf("la tarea debe haber corrido sobre /dev/sdd:\n%s", log)
 	}
 
 	s.diskPrep.start() // ya hay una corriendo: no lanza otra

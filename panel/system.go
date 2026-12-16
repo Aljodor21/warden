@@ -264,8 +264,7 @@ func (s *server) renderNtfyLog(w http.ResponseWriter) {
 	logText, running, done := s.ntfyProc.snapshot()
 	success := done &&
 		!strings.Contains(logText, "\n! ") && !strings.HasPrefix(logText, "! ") &&
-		!strings.Contains(logText, "command not found") &&
-		!strings.Contains(logText, "not found") &&
+		!strings.Contains(logText, "not found") && // incluye "command not found"
 		!strings.Contains(logText, "Error") && !strings.Contains(logText, "error")
 	// Éxito: refrescar toda la sección para que muestre ntfy como activo.
 	if success {
@@ -335,7 +334,7 @@ func systemTimezone() string {
 // panelMemBytes: RAM (RSS) del propio proceso warden-panel — vive nativo en
 // el host, no en un contenedor, así que no aparece en 'docker stats'.
 func panelMemBytes() int64 {
-	b, err := os.ReadFile("/proc/self/status")
+	b, err := os.ReadFile(procDir + "/self/status")
 	if err != nil {
 		return 0
 	}
