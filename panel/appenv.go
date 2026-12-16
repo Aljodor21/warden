@@ -33,7 +33,9 @@ func (s *server) envDir() string { return s.root + "/site/env" }
 
 func (s *server) envPath(tag string) string { return s.envDir() + "/" + tag + ".env" }
 
-// validTag evita que un tag con / o .. apunte fuera de site/env.
+// validTag: el tag es nombre de archivo (.component, .env) y de contenedor:
+// obligatorio, sin barras, puntos ni espacios, para que no apunte fuera de su
+// carpeta.
 func validTag(tag string) bool {
 	return tag != "" && !strings.ContainsAny(tag, "/\\. \t\x00")
 }

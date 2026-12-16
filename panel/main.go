@@ -10,6 +10,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -368,32 +369,22 @@ func (s *server) handleNewDeploySave(w http.ResponseWriter, r *http.Request) {
 	}
 	tag := strings.TrimSpace(r.FormValue("tag"))
 	install := strings.TrimSpace(r.FormValue("install"))
-	if tag == "" || strings.ContainsAny(tag, "/. \t") {
+	if !validTag(tag) {
 		http.Error(w, "el tag es obligatorio y no puede tener espacios, puntos ni barras", http.StatusBadRequest)
 		return
-	}
-	container := strings.TrimSpace(r.FormValue("container"))
-	if container == "" {
-		container = tag
 	}
 	port := strings.TrimSpace(r.FormValue("cfport"))
 	if owner, used := s.portInUse(port, tag); used {
 		http.Error(w, "El puerto "+port+" ya lo usa '"+owner+"' — elegí otro.", http.StatusConflict)
 		return
 	}
-	cfhost := strings.TrimSpace(r.FormValue("cfhost"))
-	if cfhost != "" && !cloudflareConfigured() {
-		// Defensa en el servidor además del HTML: aunque alguien fuerce el campo,
-		// no se guarda un subdominio sin túnel configurado (quedaría inútil).
-		cfhost = ""
-	}
 	c := &Component{
 		Tag:       tag,
 		Name:      r.FormValue("name"),
 		Kind:      "none", // el código vive en su repo — fuera del backup/restore automático a propósito
 		Install:   install,
-		Container: container,
-		CFHost:    cfhost,
+		Container: cmp.Or(strings.TrimSpace(r.FormValue("container")), tag),
+		CFHost:    tunnelHost(strings.TrimSpace(r.FormValue("cfhost"))),
 		CFPort:    port,
 		Note:      "Desplegada vía CI/CD — agregada desde el panel. No entra en backup/restore automático.",
 	}
@@ -464,16 +455,37 @@ func (s *server) handleEditSave(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	tag := r.PathValue("tag")
-	if tag == "" {
-		tag = strings.TrimSpace(r.FormValue("tag"))
-	}
-	if tag == "" || strings.ContainsAny(tag, "/. \t") {
+	tag := cmp.Or(r.PathValue("tag"), strings.TrimSpace(r.FormValue("tag")))
+	if !validTag(tag) {
 		http.Error(w, "el tag es obligatorio y no puede tener espacios, puntos ni barras", http.StatusBadRequest)
 		return
 	}
+	c := componentFromForm(r, tag)
+	c.CFBlock = s.currentCFBlock(tag)
+	// SIEMPRE en site/catalog — nunca en catalog/ (eso es del repo genérico,
+	// se actualiza con git pull, no se debe pisar con cambios locales).
+	if err := writeComponentFile(s.siteCatalogDir+"/"+tag+".component", c); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Mismo motivo que en handleNewDeploySave: si tiene subdominio, hay que
+	// publicar YA — bug real visto en vivo (Al cambió puerto/contenedor de
+	// una app y el subdominio quedó sin responder hasta correr 'publish' a
+	// mano). Si falla, no escondo el error en un redirect silencioso.
+	if c.CFHost != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		if out, err := s.runWarden(ctx, "publish"); err != nil {
+			http.Error(w, "Guardado, pero falló al publicar el túnel: "+out, http.StatusInternalServerError)
+			return
+		}
+	}
+	http.Redirect(w, r, "/catalog", http.StatusSeeOther)
+}
 
-	c := &Component{
+// componentFromForm arma el componente con los campos del formulario de edición.
+func componentFromForm(r *http.Request, tag string) *Component {
+	return &Component{
 		Tag:         tag,
 		Comment:     r.FormValue("comment"),
 		Name:        r.FormValue("name"),
@@ -488,42 +500,31 @@ func (s *server) handleEditSave(w http.ResponseWriter, r *http.Request) {
 		Container:   r.FormValue("container"),
 		Secrets:     splitLines(r.FormValue("secrets")),
 		Icon:        r.FormValue("icon"),
-		CFHost:      r.FormValue("cfhost"),
+		CFHost:      tunnelHost(r.FormValue("cfhost")),
 		CFPort:      r.FormValue("cfport"),
 		Note:        r.FormValue("note"),
 	}
-	if c.CFHost != "" && !cloudflareConfigured() {
-		c.CFHost = ""
+}
+
+// tunnelHost: defensa en el servidor además del HTML: aunque alguien fuerce
+// el campo, no se guarda un subdominio sin túnel configurado (quedaría inútil).
+func tunnelHost(host string) string {
+	if host != "" && !cloudflareConfigured() {
+		return ""
 	}
-	// El formulario no tiene campo para COMP_CF_BLOCK: se conserva el que ya
-	// tenía la app para que guardar desde el panel no reabra /admin al túnel.
-	for _, dir := range []string{s.siteCatalogDir, s.repoCatalogDir} { // site manda sobre el repo
+	return host
+}
+
+// currentCFBlock: el formulario no tiene campo para COMP_CF_BLOCK, así que se
+// conserva el que ya tenía la app para que guardar desde el panel no reabra
+// /admin al túnel. El del sitio manda sobre el del repo.
+func (s *server) currentCFBlock(tag string) []string {
+	for _, dir := range []string{s.siteCatalogDir, s.repoCatalogDir} {
 		if old, err := parseComponentFile(dir + "/" + tag + ".component"); err == nil {
-			c.CFBlock = old.CFBlock
-			break
+			return old.CFBlock
 		}
 	}
-	// SIEMPRE en site/catalog — nunca en catalog/ (eso es del repo genérico,
-	// se actualiza con git pull, no se debe pisar con cambios locales).
-	if err := writeComponentFile(s.siteCatalogDir+"/"+tag+".component", c); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
-	// Mismo motivo que en handleNewDeploySave: si tiene subdominio, hay que
-	// publicar YA — bug real visto en vivo (Al cambió puerto/contenedor de
-	// una app y el subdominio quedó sin responder hasta correr 'publish' a
-	// mano). Si falla, no escondo el error en un redirect silencioso.
-	if c.CFHost != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
-		defer cancel()
-		if out, err := s.runWarden(ctx, "publish"); err != nil {
-			http.Error(w, "Guardado, pero falló al publicar el túnel: "+out, http.StatusInternalServerError)
-			return
-		}
-	}
-
-	http.Redirect(w, r, "/catalog", http.StatusSeeOther)
+	return nil
 }
 
 // handleComposeSave guarda el docker-compose.yml editado desde el panel.
