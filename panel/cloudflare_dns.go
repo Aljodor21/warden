@@ -81,9 +81,13 @@ type cfRecordList struct {
 // TUNNEL TOKEN" en base64 con el zoneID adentro; con el API token resolvemos su
 // nombre. Best-effort: si algo falla (sin cert, sin token, API no accesible),
 // devuelve "" y el panel cae a listar todos los dominios de la cuenta.
+// cloudflaredCerts: dónde deja 'cloudflared tunnel login' el cert.pem.
+// Variable para que los tests usen archivos de ejemplo.
+var cloudflaredCerts = []string{"/etc/cloudflared/cert.pem", "/root/.cloudflared/cert.pem"}
+
 func cloudflareTunnelDomain() string {
 	var pem string
-	for _, p := range []string{"/etc/cloudflared/cert.pem", "/root/.cloudflared/cert.pem"} {
+	for _, p := range cloudflaredCerts {
 		if b, err := os.ReadFile(p); err == nil {
 			pem = string(b)
 			break

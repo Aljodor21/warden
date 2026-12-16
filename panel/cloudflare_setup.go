@@ -76,7 +76,7 @@ func (s *server) handleCloudflareInitStart(w http.ResponseWriter, r *http.Reques
 // cloudflareTunnelID lee el ID del túnel configurado, si hay uno (solo
 // para mostrarlo en Sistema — no se usa para decidir nada).
 func cloudflareTunnelID() string {
-	b, err := os.ReadFile("/etc/cloudflared/config.yml")
+	b, err := os.ReadFile(cloudflaredConfig)
 	if err != nil {
 		return ""
 	}
@@ -93,7 +93,7 @@ func cloudflareTunnelID() string {
 // "¿qué dominio usa este túnel?" — un mismo túnel puede servir varios. Si no
 // hay ninguno todavía, el túnel existe pero aún no expone ninguna app.
 func cloudflareIngressHosts() []string {
-	b, err := os.ReadFile("/etc/cloudflared/config.yml")
+	b, err := os.ReadFile(cloudflaredConfig)
 	if err != nil {
 		return nil
 	}
