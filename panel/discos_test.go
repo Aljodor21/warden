@@ -217,3 +217,33 @@ esac`)
 		t.Error("clave que no se puede guardar")
 	}
 }
+
+// Preparar solo acepta un disco entero de la lista que esté vacío o con
+// datos ajenos; si no sabe cuál es el del sistema, no prepara ninguno.
+func TestPrepararDiscoSoloDeLaLista(t *testing.T) {
+	s := catalogoTemporal(t)
+	mnt := t.TempDir()
+	t.Setenv("WARDEN_BACKUP_MOUNT", mnt)
+	lsblkFalso(t, mnt)
+	preparar := func(d string) string {
+		return postForm(s, "/backups/disk/prepare", url.Values{"dev": {d}}).Body.String()
+	}
+	for dev, want := range map[string]string{
+		"/dev/nvme0n1p3": "/dev/nvme0n1p3 no es un disco que se pueda preparar.",
+		"/dev/sdx":       "/dev/sdx no es un disco que se pueda preparar.",
+		"/dev/sr0":       "/dev/sr0 no es un disco que se pueda preparar.",
+	} {
+		if b := preparar(dev); !strings.Contains(b, want) {
+			t.Errorf("%s: esperaba %q en\n%.300s", dev, want, b)
+		}
+	}
+	fakeCmd(t, "findmnt", "exit 1")
+	if b := preparar("/dev/sdd"); !strings.Contains(b, "No pude averiguar cuál es el disco del sistema") {
+		t.Errorf("sin disco del sistema conocido:\n%.300s", b)
+	}
+	if s.diskPrep.start() {
+		s.diskPrep.finish()
+	} else {
+		t.Error("no debía arrancar ninguna preparación")
+	}
+}
