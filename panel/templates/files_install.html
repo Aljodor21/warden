@@ -14,7 +14,7 @@
     <p>El gestor de archivos (FileBrowser) todavía no está instalado.</p>
     {{if .AdminUnlocked}}
     <form hx-post="/catalog/install/filebrowser" hx-target="#install-result" hx-swap="innerHTML">
-      <button class="btn" type="submit">Instalar ahora<span class="spinner"></span></button>
+      <button class="btn" type="submit">Instalar ahora</button>
     </form>
     {{else}}
     <p class="muted">Desbloqueá el modo admin (botón "Admin" arriba) para instalarlo.</p>

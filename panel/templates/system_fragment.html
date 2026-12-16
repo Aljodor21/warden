@@ -42,12 +42,12 @@
     <div class="acts">
       {{if and .Sys.Lan.Detectada (not .Sys.Lan.Coincide)}}
       <form hx-post="/system/lan-apply" hx-target="#system-status" hx-swap="innerHTML">
-        <button class="btn" type="submit">Aplicar {{.Sys.Lan.Detectada}}<span class="spinner"></span></button>
+        <button class="btn" type="submit">Aplicar {{.Sys.Lan.Detectada}}</button>
       </form>
       {{end}}
       {{if not .Sys.WatchActivo}}
       <form hx-post="/system/watch-install" hx-target="#system-status" hx-swap="innerHTML">
-        <button class="btn secondary" type="submit">Activar avisos<span class="spinner"></span></button>
+        <button class="btn secondary" type="submit">Activar avisos</button>
       </form>
       {{end}}
     </div>
@@ -91,7 +91,7 @@
             <option value="Australia/Sydney" {{if eq .Sys.Timezone "Australia/Sydney"}}selected{{end}}>Sydney (Australia/Sydney)</option>
           </optgroup>
         </select>
-        <button class="btn" type="submit">Aplicar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Aplicar</button>
       </form>
     </div>
   </div>
@@ -109,7 +109,7 @@
     <div class="acts">
       <form hx-post="/system/local-toggle" hx-target="#system-status" hx-swap="innerHTML">
         <button class="btn {{if .Sys.UseLocal}}secondary{{end}}" type="submit">
-          {{if .Sys.UseLocal}}Volver a nombre pelado{{else}}Activar .local{{end}}<span class="spinner"></span>
+          {{if .Sys.UseLocal}}Volver a nombre pelado{{else}}Activar .local{{end}}
         </button>
       </form>
     </div>
@@ -130,7 +130,7 @@
       <span class="badge on">conectada</span>
       {{else}}
       <form hx-post="/system/vpn" hx-target="#vpn-log-box" hx-swap="outerHTML">
-        <button class="btn" type="submit">{{if .Sys.TailscaleInstalled}}Conectar{{else}}Instalar{{end}}<span class="spinner"></span></button>
+        <button class="btn" type="submit">{{if .Sys.TailscaleInstalled}}Conectar{{else}}Instalar{{end}}</button>
       </form>
       {{end}}
     </div>
@@ -151,12 +151,12 @@
       {{if .Sys.TailscaleExitNode}}
       <form hx-post="/system/vpn-exit-node" hx-target="#system-status" hx-swap="innerHTML">
         <input type="hidden" name="action" value="off">
-        <button class="btn secondary" type="submit">Desactivar<span class="spinner"></span></button>
+        <button class="btn secondary" type="submit">Desactivar</button>
       </form>
       {{else}}
       <form hx-post="/system/vpn-exit-node" hx-target="#system-status" hx-swap="innerHTML">
         <input type="hidden" name="action" value="on">
-        <button class="btn" type="submit">Activar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Activar</button>
       </form>
       {{end}}
     </div>
@@ -180,11 +180,11 @@
           <input type="hidden" name="action" value="on">
           <input type="text" name="subnet" value="{{.Sys.TailscaleSubnet}}"
                  style="max-width:155px;font-size:0.85rem">
-          <button class="btn secondary" type="submit">Cambiar<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit">Cambiar</button>
         </form>
         <form hx-post="/system/vpn-subnet" hx-target="#system-status" hx-swap="innerHTML">
           <input type="hidden" name="action" value="off">
-          <button class="btn secondary" type="submit">Desactivar<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit">Desactivar</button>
         </form>
       </div>
       {{else}}
@@ -194,7 +194,7 @@
         <input type="text" name="subnet" value="{{.Sys.TailscaleSuggestedSubnet}}"
                placeholder="192.168.1.0/24"
                style="max-width:155px;font-size:0.85rem">
-        <button class="btn" type="submit">Activar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Activar</button>
       </form>
       {{end}}
     </div>
@@ -248,12 +248,12 @@
         <span class="badge on">configurado</span>
         <form hx-post="/system/cloudflare-reset" hx-target="#system-status" hx-swap="innerHTML"
               onsubmit="return confirm('¿Borrar este túnel y la sesión de Cloudflare? El túnel deja de existir y vas a tener que volver a autorizar y ELEGIR el dominio desde cero.')">
-          <button class="btn secondary" type="submit" style="color:var(--red)">Reiniciar túnel<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit" style="color:var(--red)">Reiniciar túnel</button>
         </form>
       </div>
       {{else}}
       <form hx-post="/system/cloudflare-init" hx-target="#cf-log-container" hx-swap="innerHTML">
-        <button class="btn" type="submit">Configurar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Configurar</button>
       </form>
       {{end}}
     </div>
@@ -294,7 +294,7 @@
                value="{{if .Sys.Horario.Apagar}}{{.Sys.Horario.Apagar}}{{else}}23:30{{end}}"></label>
         <label class="muted">Prender <input type="time" name="prender" required style="width:auto"
                value="{{if .Sys.Horario.Prender}}{{.Sys.Horario.Prender}}{{else}}07:00{{end}}"></label>
-        {{if .Sys.Horario.Activo}}<button class="btn secondary" type="submit">Guardar<span class="spinner"></span></button>{{end}}
+        {{if .Sys.Horario.Activo}}<button class="btn secondary" type="submit">Guardar</button>{{end}}
       </form>
     </div>
   </div>
@@ -331,7 +331,7 @@
       {{else}}
       <form hx-post="/system/cloudflare-token" hx-target="#system-status" hx-swap="innerHTML" style="display:flex;gap:0.4rem;flex-wrap:wrap">
         <input type="password" name="token" placeholder="Pegá el token aquí" style="max-width:200px">
-        <button class="btn" type="submit">Guardar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Guardar</button>
       </form>
       {{end}}
     </div>
@@ -352,7 +352,7 @@
       <span class="badge on">lista</span>
       {{else}}
       <form hx-post="/system/secrets-init" hx-target="#system-status" hx-swap="innerHTML">
-        <button class="btn" type="submit">Generar<span class="spinner"></span></button>
+        <button class="btn" type="submit">Generar</button>
       </form>
       {{end}}
     </div>
@@ -373,7 +373,7 @@
       {{if .Sys.AgeKeyExists}}
       <form hx-post="/system/secrets-save" hx-target="#system-status" hx-swap="innerHTML">
         <button class="btn {{if .Sys.SecretsExist}}secondary{{end}}" type="submit">
-          {{if .Sys.SecretsExist}}Actualizar{{else}}Crear respaldo{{end}}<span class="spinner"></span>
+          {{if .Sys.SecretsExist}}Actualizar{{else}}Crear respaldo{{end}}
         </button>
       </form>
       {{else}}
@@ -405,19 +405,19 @@
     <div class="acts" style="display:flex;flex-direction:column;gap:0.5rem;align-items:flex-end">
       {{if .Sys.NtfyURL}}
         <form hx-post="/system/ntfy-test" hx-target="#system-status" hx-swap="innerHTML">
-          <button class="btn secondary" type="submit">Probar<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit">Probar</button>
         </form>
         <form hx-post="/system/ntfy-url" hx-target="#system-status" hx-swap="innerHTML" style="display:flex;gap:0.4rem;flex-wrap:wrap">
           <input name="ntfy_url" value="{{.Sys.NtfyURL}}" placeholder="http://IP:8080" style="width:14rem">
-          <button class="btn secondary" type="submit">Cambiar<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit">Cambiar</button>
         </form>
       {{else}}
         <form hx-post="/system/ntfy-install" hx-target="#ntfy-log-box" hx-swap="outerHTML">
-          <button class="btn" type="submit">Instalar ntfy<span class="spinner"></span></button>
+          <button class="btn" type="submit">Instalar ntfy</button>
         </form>
         <form hx-post="/system/ntfy-url" hx-target="#system-status" hx-swap="innerHTML" style="display:flex;gap:0.4rem;flex-wrap:wrap">
           <input name="ntfy_url" placeholder="O pegá tu URL: http://IP:8080" style="width:16rem">
-          <button class="btn secondary" type="submit">Usar esta<span class="spinner"></span></button>
+          <button class="btn secondary" type="submit">Usar esta</button>
         </form>
       {{end}}
     </div>
@@ -457,7 +457,7 @@
                 style="background:var(--red-bg);color:var(--red);border:1px solid rgba(248,113,113,0.4)"
                 :disabled="confirm !== 'BORRAR'"
                 @click="open = false">
-          Confirmar y borrar todo<span class="spinner"></span>
+          Confirmar y borrar todo
         </button>
       </form>
       <button class="btn secondary" @click="open = false; confirm = ''">Cancelar</button>
