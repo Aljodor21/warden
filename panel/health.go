@@ -57,6 +57,13 @@ type Container struct {
 	Up     bool   `json:"up"`
 }
 
+// procDir y osReleaseFile: variables para que los tests lean archivos de
+// ejemplo en vez de los del sistema.
+var (
+	procDir       = "/proc"
+	osReleaseFile = "/etc/os-release"
+)
+
 func gatherHealth() Health {
 	h := Health{
 		Cores:  runtime.NumCPU(),
@@ -74,7 +81,7 @@ func gatherHealth() Health {
 }
 
 func osPretty() string {
-	b, err := os.ReadFile("/etc/os-release")
+	b, err := os.ReadFile(osReleaseFile)
 	if err != nil {
 		return "Linux"
 	}
@@ -87,7 +94,7 @@ func osPretty() string {
 }
 
 func readUptime() int64 {
-	b, err := os.ReadFile("/proc/uptime")
+	b, err := os.ReadFile(procDir + "/uptime")
 	if err != nil {
 		return 0
 	}
@@ -101,7 +108,7 @@ func readUptime() int64 {
 
 func readLoad() [3]float64 {
 	var l [3]float64
-	b, err := os.ReadFile("/proc/loadavg")
+	b, err := os.ReadFile(procDir + "/loadavg")
 	if err != nil {
 		return l
 	}
@@ -114,7 +121,7 @@ func readLoad() [3]float64 {
 
 func readMem() MemInfo {
 	var m MemInfo
-	b, err := os.ReadFile("/proc/meminfo")
+	b, err := os.ReadFile(procDir + "/meminfo")
 	if err != nil {
 		return m
 	}
@@ -136,18 +143,14 @@ func readMem() MemInfo {
 	m.UsedKB = total - avail
 	// Usar RAM física real (suma de regiones "System RAM" en /proc/iomem)
 	// en vez de MemTotal, que excluye lo que el kernel se reserva para sí mismo.
-	if phys := readPhysRAMKB(); phys > total {
-		m.TotalKB = phys
-	} else {
-		m.TotalKB = total
-	}
+	m.TotalKB = max(readPhysRAMKB(), total)
 	return m
 }
 
 // readPhysRAMKB suma las regiones "System RAM" de /proc/iomem para obtener
 // el total físico visible al OS (más cercano al hardware real que MemTotal).
 func readPhysRAMKB() int64 {
-	b, err := os.ReadFile("/proc/iomem")
+	b, err := os.ReadFile(procDir + "/iomem")
 	if err != nil {
 		return 0
 	}
@@ -157,9 +160,6 @@ func readPhysRAMKB() int64 {
 			continue
 		}
 		parts := strings.SplitN(strings.TrimSpace(line), " : ", 2)
-		if len(parts) < 1 {
-			continue
-		}
 		addrs := strings.SplitN(strings.TrimSpace(parts[0]), "-", 2)
 		if len(addrs) != 2 {
 			continue
@@ -197,7 +197,7 @@ func readDisks() []DiskInfo {
 }
 
 func readNets() []NetInfo {
-	b, err := os.ReadFile("/proc/net/dev")
+	b, err := os.ReadFile(procDir + "/net/dev")
 	if err != nil {
 		return nil
 	}
@@ -322,7 +322,7 @@ func gaugeColor(lv string) string {
 }
 
 func readCoreStat() []CoreStat {
-	b, err := os.ReadFile("/proc/stat")
+	b, err := os.ReadFile(procDir + "/stat")
 	if err != nil {
 		return nil
 	}
@@ -335,8 +335,8 @@ func readCoreStat() []CoreStat {
 		if len(f) < 5 {
 			continue
 		}
-		var v [10]int64
-		for i := 1; i < len(f) && i <= 10; i++ {
+		var v [8]int64
+		for i := 1; i < len(f) && i <= 8; i++ { // solo se usan las 8 primeras
 			v[i-1], _ = strconv.ParseInt(f[i], 10, 64)
 		}
 		idle := v[3] + v[4] // idle + iowait
@@ -358,14 +358,8 @@ func (s *server) coreRates() []CoreLoad {
 			dTotal := c.Total - p.Total
 			dIdle := c.Idle - p.Idle
 			pct := 0
-			if dTotal > 0 {
-				pct = int((dTotal - dIdle) * 100 / dTotal)
-				if pct < 0 {
-					pct = 0
-				}
-				if pct > 100 {
-					pct = 100
-				}
+			if dTotal > 0 { // contadores que bajan (reinicio): se recorta a 0..100
+				pct = min(max(int((dTotal-dIdle)*100/dTotal), 0), 100)
 			}
 			lv := level(pct)
 			loads = append(loads, CoreLoad{N: i, Pct: pct, Level: lv, Color: gaugeColor(lv)})
@@ -395,9 +389,7 @@ func readTopProcs() []ProcRow {
 		}
 		pid, _ := strconv.Atoi(f[0])
 		cpuF, _ := strconv.ParseFloat(f[2], 64)
-		if cpuF > 100 {
-			cpuF = 100
-		}
+		cpuF = min(cpuF, 100)
 		rows = append(rows, ProcRow{
 			Pid: pid, Name: f[1], CPU: f[2], Mem: f[3], CPUPct: cpuF,
 		})
@@ -434,12 +426,7 @@ func computeSparkline(samples []NetSample) NetSparkline {
 	}
 	var maxBps float64
 	for _, s := range samples {
-		if s.DownBps > maxBps {
-			maxBps = s.DownBps
-		}
-		if s.UpBps > maxBps {
-			maxBps = s.UpBps
-		}
+		maxBps = max(maxBps, s.DownBps, s.UpBps)
 	}
 	if maxBps == 0 {
 		maxBps = 1
