@@ -94,16 +94,15 @@ func (s *server) handleAdminLock(w http.ResponseWriter, r *http.Request) {
 	render(w, "admin_status.html", map[string]any{"Unlocked": false})
 }
 
-// requireAdmin envuelve un handler de acción (POST) exigiendo sesión admin
-// activa. Si no, devuelve el fragmento de error indicado en vez de ejecutar
-// (extraData arma el resto del contexto que ese fragmento necesite, ej. la
-// lista de usuarios del NAS para no dejar el formulario vacío).
-func (s *server) requireAdmin(tmplName string, extraData func() map[string]any, next http.HandlerFunc) http.HandlerFunc {
+// requireAdmin envuelve una acción (POST) que cambia el sistema: sin sesión
+// admin no corre. Responde 403 con el aviso en texto y X-Warden-Admin, que el
+// navegador usa para mostrarlo junto al botón y abrir la ventana de la clave
+// (style.html). Un solo lugar decide qué ve el usuario, sea cual sea la sección.
+func (s *server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.isAdmin(r) {
-			data := extraData()
-			data["Err"] = "Desbloqueá el modo admin (botón arriba) para hacer esto."
-			render(w, tmplName, data)
+			w.Header().Set("X-Warden-Admin", "1")
+			http.Error(w, "Desbloqueá el modo admin (botón arriba) para hacer esto.", http.StatusForbidden)
 			return
 		}
 		next(w, r)
