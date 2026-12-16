@@ -444,19 +444,16 @@ func (s *server) handleSystem(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleVPNExitNode(w http.ResponseWriter, r *http.Request) {
 	action := r.FormValue("action") // "on" o "off"
 	if action != "on" && action != "off" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Acción inválida."})
+		s.renderSystemErr(w, "Acción inválida.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	out, err := s.runWarden(ctx, "vpn", "exit-node", action)
-	s.renderSystemAction(w, out, err)
+	s.wardenAction(w, r, 30*time.Second, "vpn", "exit-node", action)
 }
 
 func (s *server) handleVPNSubnet(w http.ResponseWriter, r *http.Request) {
 	action := r.FormValue("action") // "on" o "off"
 	if action != "on" && action != "off" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Acción inválida."})
+		s.renderSystemErr(w, "Acción inválida.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -464,7 +461,7 @@ func (s *server) handleVPNSubnet(w http.ResponseWriter, r *http.Request) {
 	if action == "on" {
 		subnet := strings.TrimSpace(r.FormValue("subnet"))
 		if subnet == "" {
-			render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "La subred no puede estar vacía."})
+			s.renderSystemErr(w, "La subred no puede estar vacía.")
 			return
 		}
 		out, err := s.runWarden(ctx, "vpn", "subnet", "on", subnet)
@@ -476,10 +473,7 @@ func (s *server) handleVPNSubnet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleCloudflareReset(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second) // delete+cleanup tarda un poco
-	defer cancel()
-	out, err := s.runWarden(ctx, "cloudflare-reset")
-	s.renderSystemAction(w, out, err)
+	s.wardenAction(w, r, 60*time.Second, "cloudflare-reset") // delete+cleanup tarda un poco
 }
 
 func (s *server) handleVPNInstall(w http.ResponseWriter, r *http.Request) {
@@ -511,16 +505,41 @@ func (s *server) renderVPNLog(w http.ResponseWriter) {
 }
 
 func (s *server) handleSecretsInit(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	out, err := s.runWarden(ctx, "secrets", "init")
-	s.renderSystemAction(w, out, err)
+	s.wardenAction(w, r, 20*time.Second, "secrets", "init")
 }
 
 func (s *server) handleSecretsSave(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	s.wardenAction(w, r, 20*time.Second, "secrets", "save")
+}
+
+// renderSystemErr y renderSystemOK redibujan Sistema con el resultado de una
+// acción (el navegador lo mueve encima de la fila del botón).
+func (s *server) renderSystemErr(w http.ResponseWriter, msg string) {
+	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": msg})
+}
+
+func (s *server) renderSystemOK(w http.ResponseWriter, msg string) {
+	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": msg})
+}
+
+// wardenStep corre 'warden <args>' y redibuja Sistema: okMsg si salió bien, o
+// errPrefix con la salida de warden si falló.
+func (s *server) wardenStep(w http.ResponseWriter, timeout time.Duration, errPrefix, okMsg string, args ...string) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := s.runWarden(ctx, "secrets", "save")
+	if out, err := s.runWarden(ctx, args...); err != nil {
+		s.renderSystemErr(w, errPrefix+strings.TrimSpace(out))
+		return
+	}
+	s.renderSystemOK(w, okMsg)
+}
+
+// wardenAction corre 'warden <args>' y muestra su salida tal cual (con
+// "Falló:" si salió mal).
+func (s *server) wardenAction(w http.ResponseWriter, r *http.Request, timeout time.Duration, args ...string) {
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	out, err := s.runWarden(ctx, args...)
 	s.renderSystemAction(w, out, err)
 }
 
@@ -534,7 +553,7 @@ func (s *server) renderSystemAction(w http.ResponseWriter, out string, err error
 
 func (s *server) handleReset(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("confirm") != "BORRAR" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Confirmación incorrecta."})
+		s.renderSystemErr(w, "Confirmación incorrecta.")
 		return
 	}
 	if !s.resetProc.start() {
@@ -553,13 +572,13 @@ func (s *server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
 	tz := strings.TrimSpace(r.FormValue("tz"))
 	loc, err := time.LoadLocation(tz)
 	if err != nil || tz == "" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Zona horaria inválida: " + tz})
+		s.renderSystemErr(w, "Zona horaria inválida: "+tz)
 		return
 	}
 	if out, err := exec.Command("sudo", "timedatectl", "set-timezone", tz).CombinedOutput(); err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Error al cambiar zona: " + strings.TrimSpace(string(out))})
+		s.renderSystemErr(w, "Error al cambiar zona: "+strings.TrimSpace(string(out)))
 		return
 	}
 	time.Local = loc
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Zona horaria cambiada a " + tz})
+	s.renderSystemOK(w, "Zona horaria cambiada a "+tz)
 }

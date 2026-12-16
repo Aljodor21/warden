@@ -31,24 +31,14 @@ func (s *server) horarioStatus() horarioStatus {
 func (s *server) handleHorarioOn(w http.ResponseWriter, r *http.Request) {
 	apagar, prender := r.FormValue("apagar"), r.FormValue("prender")
 	if !horaRe.MatchString(apagar) || !horaRe.MatchString(prender) || apagar == prender {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "Poné dos horas distintas en formato HH:MM."})
+		s.renderSystemErr(w, "Poné dos horas distintas en formato HH:MM.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if out, err := s.runWarden(ctx, "horario", "on", apagar, prender); err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No se pudo activar el horario: " + strings.TrimSpace(out)})
-		return
-	}
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Horario activo: se apaga a las " + apagar + " y prende a las " + prender + "."})
+	s.wardenStep(w, 30*time.Second, "No se pudo activar el horario: ",
+		"Horario activo: se apaga a las "+apagar+" y prende a las "+prender+".", "horario", "on", apagar, prender)
 }
 
 func (s *server) handleHorarioOff(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if out, err := s.runWarden(ctx, "horario", "off"); err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No se pudo desactivar: " + strings.TrimSpace(out)})
-		return
-	}
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Horario desactivado: el servidor queda prendido siempre."})
+	s.wardenStep(w, 30*time.Second, "No se pudo desactivar: ",
+		"Horario desactivado: el servidor queda prendido siempre.", "horario", "off")
 }

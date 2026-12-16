@@ -39,25 +39,14 @@ func watchTimerActive() bool {
 func (s *server) handleLanApply(w http.ResponseWriter, r *http.Request) {
 	st, err := s.lanStatus()
 	if err != nil || st.Detectada == "" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No pude detectar la red del servidor."})
+		s.renderSystemErr(w, "No pude detectar la red del servidor.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	out, err := s.runWarden(ctx, "firewall", "--lan", st.Detectada)
-	if err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No se pudo aplicar la red: " + strings.TrimSpace(out)})
-		return
-	}
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Firewall actualizado para " + st.Detectada})
+	s.wardenStep(w, 60*time.Second, "No se pudo aplicar la red: ",
+		"Firewall actualizado para "+st.Detectada, "firewall", "--lan", st.Detectada)
 }
 
 func (s *server) handleWatchInstall(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if out, err := s.runWarden(ctx, "watch", "install"); err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No se pudieron activar los avisos: " + strings.TrimSpace(out)})
-		return
-	}
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Avisos automáticos activos (cada 5 min)."})
+	s.wardenStep(w, 30*time.Second, "No se pudieron activar los avisos: ",
+		"Avisos automáticos activos (cada 5 min).", "watch", "install")
 }

@@ -70,11 +70,14 @@ func TestBotonesDeSistema(t *testing.T) {
 		{"/system/secrets-save", "salida de warden secrets save", "Falló: salida de warden secrets save"},
 		{"/system/cloudflare-reset", "salida de warden cloudflare-reset", "Falló: salida de warden cloudflare-reset"},
 		{"/system/horario", "Horario activo: se apaga a las 23:30 y prende a las 07:00.", "No se pudo activar el horario: salida de warden horario on 23:30 07:00"},
+		{"/system/vpn-exit-node", "salida de warden vpn exit-node on", "Falló: salida de warden vpn exit-node on"},
+		{"/system/vpn-subnet", "salida de warden vpn subnet on 192.168.0.0/24", "Falló: salida de warden vpn subnet on 192.168.0.0/24"},
+		{"/system/lan-apply", "No pude detectar la red del servidor.", "No pude detectar la red del servidor."},
 	}
 	for _, c := range casos {
 		for _, salida := range []string{"0", "1"} {
 			t.Setenv("WARDEN_SALIDA", salida)
-			req := httptest.NewRequest("POST", c.ruta, strings.NewReader("apagar=23:30&prender=07:00"))
+			req := httptest.NewRequest("POST", c.ruta, strings.NewReader("apagar=23:30&prender=07:00&action=on&subnet=192.168.0.0/24"))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req)

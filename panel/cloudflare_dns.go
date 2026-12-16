@@ -208,12 +208,12 @@ func deleteDNSRecord(hostname string) (string, error) {
 func (s *server) handleSaveCloudflareToken(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.FormValue("token"))
 	if token == "" {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "El token no puede estar vacío."})
+		s.renderSystemErr(w, "El token no puede estar vacío.")
 		return
 	}
 	if err := saveCloudflareToken(token); err != nil {
-		render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Err": "No pude guardar el token: " + err.Error()})
+		s.renderSystemErr(w, "No pude guardar el token: "+err.Error())
 		return
 	}
-	render(w, "system_fragment.html", map[string]any{"Sys": s.gatherSystemView(), "Output": "Token guardado."})
+	s.renderSystemOK(w, "Token guardado.")
 }
