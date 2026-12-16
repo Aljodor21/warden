@@ -498,8 +498,28 @@ func humanUptime(s int64) string {
 }
 
 func (s *server) buildHealthView(h Health, downBps, upBps float64) HealthView {
-	// Registrar muestra y leer historial
+	v := HealthView{
+		Hostname: h.Hostname, OS: h.OS, Cores: h.Cores,
+		Uptime:   humanUptime(h.UptimeSecs),
+		DownRate: humanRate(downBps), UpRate: humanRate(upBps),
+		NetHist: computeSparkline(s.recordNetSample(downBps, upBps)),
+	}
+	apps, others := s.buildAppView(h.Containers)
+	sortApps(&v, apps, others)
+	v.Tools = gatherTools(h.Containers, linkHost())
+	v.CPU = cpuGauge(h)
+	v.RAM = ramGauge(h.Mem)
+	v.Disks = diskGauges(h.Disks)
+	v.CoreLoads = s.coreRates()
+	v.TopProcs = readTopProcs()
+	return v
+}
+
+// recordNetSample guarda la muestra en el anillo de 40 y devuelve el
+// historial de la más vieja a la más nueva.
+func (s *server) recordNetSample(downBps, upBps float64) []NetSample {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.netHistory[s.netHistIdx] = NetSample{DownBps: downBps, UpBps: upBps}
 	s.netHistIdx++
 	if s.netHistIdx >= 40 {
@@ -514,17 +534,13 @@ func (s *server) buildHealthView(h Health, downBps, upBps float64) HealthView {
 	for i := 0; i < n; i++ {
 		samples[i] = s.netHistory[(start+i)%40]
 	}
-	s.mu.Unlock()
+	return samples
+}
 
-	v := HealthView{
-		Hostname: h.Hostname, OS: h.OS, Cores: h.Cores,
-		Uptime:   humanUptime(h.UptimeSecs),
-		DownRate: humanRate(downBps), UpRate: humanRate(upBps),
-		NetHist: computeSparkline(samples),
-	}
-	var apps []AppCard
-	apps, v.Others = s.buildAppView(h.Containers)
-	v.Tools = gatherTools(h.Containers, linkHost())
+// sortApps cuenta las apps y las separa en instaladas por warden y
+// desplegadas por CI/CD; los contenedores sueltos se cuentan aparte.
+func sortApps(v *HealthView, apps []AppCard, others []Container) {
+	v.Others = others
 	for _, a := range apps {
 		v.TotalCount++
 		if a.Up {
@@ -536,54 +552,48 @@ func (s *server) buildHealthView(h Health, downBps, upBps float64) HealthView {
 			v.InstalledApps = append(v.InstalledApps, a)
 		}
 	}
-	for _, o := range v.Others {
+	for _, o := range others {
 		v.OthersTotal++
 		if o.Up {
 			v.OthersUp++
 		}
 	}
+}
 
-	// CPU: carga de 1 min relativa a la cantidad de núcleos.
-	cpuPct := 0
+// gauge arma un medidor con su nivel, color y arco del donut (r=30).
+func gauge(label string, pct int, detail string) Gauge {
+	lv := level(pct)
+	return Gauge{Label: label, Pct: pct, Level: lv, Detail: detail,
+		Arc: float64(pct) / 100.0 * 188.5, Color: gaugeColor(lv)}
+}
+
+// cpuGauge: carga de 1 min relativa a la cantidad de núcleos, tope 100 %.
+func cpuGauge(h Health) Gauge {
+	pct := 0
 	if h.Cores > 0 {
-		cpuPct = int(h.Load[0] / float64(h.Cores) * 100)
+		pct = min(int(h.Load[0]/float64(h.Cores)*100), 100)
 	}
-	if cpuPct > 100 {
-		cpuPct = 100
-	}
-	cpuLv := level(cpuPct)
-	v.CPU = Gauge{Label: "CPU", Pct: cpuPct, Level: cpuLv,
-		Detail: fmt.Sprintf("%.2f carga · %d núcleos", h.Load[0], h.Cores),
-		Arc:    float64(cpuPct) / 100.0 * 188.5, Color: gaugeColor(cpuLv)}
+	return gauge("CPU", pct, fmt.Sprintf("%.2f carga · %d núcleos", h.Load[0], h.Cores))
+}
 
-	// RAM (meminfo viene en KB).
-	ramPct := 0
-	if h.Mem.TotalKB > 0 {
-		ramPct = int(h.Mem.UsedKB * 100 / h.Mem.TotalKB)
+// ramGauge: meminfo viene en KB.
+func ramGauge(m MemInfo) Gauge {
+	pct, freePct := 0, 0
+	if m.TotalKB > 0 {
+		pct = int(m.UsedKB * 100 / m.TotalKB)
+		freePct = int(m.AvailKB * 100 / m.TotalKB)
 	}
-	ramLv := level(ramPct)
-	freePct := 0
-	if h.Mem.TotalKB > 0 {
-		freePct = int(h.Mem.AvailKB * 100 / h.Mem.TotalKB)
-	}
-	v.RAM = Gauge{
-		Label: "RAM", Pct: ramPct, FreePct: freePct, Level: ramLv,
-		Detail:   humanBytes(h.Mem.UsedKB * 1024),
-		FreeStr:  humanBytes(h.Mem.AvailKB * 1024),
-		TotalStr: humanBytes(h.Mem.TotalKB * 1024),
-		Arc:      float64(ramPct) / 100.0 * 188.5, Color: gaugeColor(ramLv),
-	}
+	g := gauge("RAM", pct, humanBytes(m.UsedKB*1024))
+	g.FreePct = freePct
+	g.FreeStr = humanBytes(m.AvailKB * 1024)
+	g.TotalStr = humanBytes(m.TotalKB * 1024)
+	return g
+}
 
-	for _, d := range h.Disks {
-		lv := level(d.Pct)
-		v.Disks = append(v.Disks, Gauge{
-			Label: d.Mount, Pct: d.Pct, Level: lv,
-			Detail: fmt.Sprintf("%s / %s", humanBytes(d.Used), humanBytes(d.Total)),
-			Arc:    float64(d.Pct) / 100.0 * 188.5, Color: gaugeColor(lv),
-		})
+func diskGauges(disks []DiskInfo) []Gauge {
+	var gs []Gauge
+	for _, d := range disks {
+		gs = append(gs, gauge(d.Mount, d.Pct, fmt.Sprintf("%s / %s", humanBytes(d.Used), humanBytes(d.Total))))
 	}
-
-	v.CoreLoads = s.coreRates()
-	v.TopProcs = readTopProcs()
-	return v
+	return gs
 }
