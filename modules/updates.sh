@@ -51,13 +51,15 @@ _updates_containers() {
 }
 
 # Imagen con la que se creó el contenedor, si se puede consultar en un
-# registro (no construida en el server ni fijada por digest).
+# registro (no construida en el server ni fijada por digest). Se mira la imagen
+# local con ese nombre y no la que corre el contenedor: cuando el nombre pasa a
+# una versión nueva, la vieja se queda sin digests y el contenedor atrasado
+# parecería construido en el server (así quedó docmost-redis, siempre en "?").
 _updates_ref() {
-  local ref id
+  local ref
   ref="$(docker inspect -f '{{.Config.Image}}' "$1" 2>/dev/null)" || return 1
   case "$ref" in *@sha256:*) return 1 ;; esac
-  id="$(docker inspect -f '{{.Image}}' "$1")"
-  [ -n "$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$id" 2>/dev/null)" ] || return 1
+  [ -n "$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" 2>/dev/null)" ] || return 1
   echo "$ref"
 }
 
@@ -150,7 +152,7 @@ warden_update() {
   fi
 
   log "Recreando $name con la versión nueva"
-  if ! WARDEN_SKIP_PULL=1 warden_stack_install "$tag"; then
+  if ! WARDEN_SKIP_PULL=1 WARDEN_FORCE_RECREATE=1 warden_stack_install "$tag"; then
     warden_notify "Actualización fallida" "$name no se pudo recrear. Revisá los logs en el panel." "high"
     die "No se pudo recrear $name"
   fi
