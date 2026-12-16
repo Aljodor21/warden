@@ -12,7 +12,8 @@
     <div>
       <a class="btn secondary" href="/new/deploy">+ Nueva app</a>
       <form method="post" action="/publish" style="display:inline">
-        <button class="btn" type="submit"{{if not .AdminUnlocked}} disabled title="Desbloqueá el modo admin para publicar"{{end}}>Publicar (Cloudflare + Homepage)</button>
+        {{/* formulario normal (no htmx): sin admin el botón pide la clave en vez de mandar un 403 a pantalla completa */}}
+        <button class="btn" {{if .AdminUnlocked}}type="submit"{{else}}type="button" onclick="document.getElementById('admin-modal').showModal()"{{end}}>Publicar (Cloudflare + Homepage)</button>
       </form>
     </div>
   </div>
@@ -28,8 +29,7 @@
   </h2>
   <div class="muted" style="display:flex; gap:0.6rem; align-items:center; margin:-0.3rem 0 0.8rem">
     <span>Versiones revisadas: {{if .Revisado}}{{.Revisado}}{{else}}todavía no{{end}} (se revisan solas una vez al día).</span>
-    <button class="btn secondary" hx-post="/updates/check" hx-target="#updates-msg" hx-disabled-elt="this"
-            {{if not .AdminUnlocked}}disabled title="Desbloqueá el modo admin"{{end}}>Revisar ahora<span class="spinner"></span></button>
+    <button class="btn secondary" hx-post="/updates/check" hx-target="#updates-msg" hx-disabled-elt="this">Revisar ahora<span class="spinner"></span></button>
   </div>
   <div id="updates-msg"></div>
   {{range .Installed}}
@@ -43,8 +43,7 @@
       {{if eq .Update "nueva"}}
       <span class="badge on">versión nueva</span>
       <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML" hx-disabled-elt="this"
-              hx-confirm="Actualizar {{.Name}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?"
-              {{if not $.AdminUnlocked}}disabled title="Desbloqueá el modo admin"{{end}}>Actualizar</button>
+              hx-confirm="Actualizar {{.Name}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?">Actualizar</button>
       {{else if eq .Update "aldia"}}
       <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>
       {{end}}

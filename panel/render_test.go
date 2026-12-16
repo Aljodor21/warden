@@ -192,7 +192,7 @@ func TestSystemFragmentHorario(t *testing.T) {
 	}
 }
 
-// Catálogo: el botón Actualizar solo se activa con versión nueva y modo admin.
+// Catálogo: el botón Actualizar solo sale con versión nueva.
 func TestListaBotonActualizar(t *testing.T) {
 	type row struct {
 		*Component
@@ -216,8 +216,14 @@ func TestListaBotonActualizar(t *testing.T) {
 			t.Errorf("con versión nueva falta %q", want)
 		}
 	}
-	if !strings.Contains(render(false, "nueva"), `disabled title="Desbloqueá el modo admin">Actualizar`) {
-		t.Error("sin modo admin el botón Actualizar debe salir desactivado")
+	// Sin modo admin el botón sigue activo: al tocarlo el servidor responde 403
+	// y el aviso sale junto al botón. Un botón apagado no decía nada en el celular.
+	sinAdmin := render(false, "nueva")
+	if !strings.Contains(sinAdmin, `hx-post="/app/immich/update"`) || strings.Contains(sinAdmin, "disabled title") {
+		t.Error("sin modo admin el botón Actualizar debe seguir activo")
+	}
+	if !strings.Contains(sinAdmin, `onclick="document.getElementById('admin-modal').showModal()">Publicar`) {
+		t.Error("sin modo admin Publicar debe pedir la clave")
 	}
 	aldia := render(true, "aldia")
 	if strings.Contains(aldia, "/app/immich/update") || !strings.Contains(aldia, "Al día") {

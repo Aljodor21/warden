@@ -259,6 +259,7 @@
          padding: 0.7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
   .ok-msg { background: var(--green-bg); color: var(--green); border: 1px solid rgba(52,211,153,0.2);
             padding: 0.7rem 1rem; border-radius: 10px; margin-bottom: 1rem; }
+  .aviso-boton { margin: 0.5rem 0; }
   .reveal { font-family: monospace; background: var(--bg); padding: 0.6rem 0.9rem;
             border-radius: 8px; border: 1px solid var(--border); display: inline-block; margin-top: 0.5rem; }
 
@@ -391,6 +392,79 @@
       b.disabled = busy;
       b.style.opacity = busy ? '0.5' : '';
     });
+  });
+
+  // Avisos donde se hizo la acción. Sistema, Backups y NAS se redibujan enteras
+  // y traen el aviso (.aviso) arriba de todo: aquí se mueve encima de la fila
+  // (.statusrow) o tarjeta (.panel) del botón que se tocó. La fila se reconoce
+  // por su título, que sobrevive al redibujo. Si no se encuentra, queda arriba.
+  function wardenAncla(elt) { return elt.closest('.statusrow') || elt.closest('.panel'); }
+  function wardenClave(ancla) {
+    if (!ancla) return null;
+    var fila = ancla.classList.contains('statusrow');
+    var t = ancla.querySelector(fila ? '.label' : 'h2');
+    return t ? { fila: fila, texto: t.textContent.trim() } : null;
+  }
+  function wardenBuscar(clave) {
+    var todos = document.querySelectorAll(clave.fila ? '.statusrow' : '.panel');
+    return Array.prototype.find.call(todos, function (a) {
+      var t = a.querySelector(clave.fila ? '.label' : 'h2');
+      return t && t.textContent.trim() === clave.texto;
+    });
+  }
+  function wardenVer(el) {
+    var quieto = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'nearest', behavior: quieto ? 'auto' : 'smooth' });
+  }
+  // El aviso de un error va debajo del formulario, o de la tarjeta si el botón
+  // no está en un formulario (ej. Actualizar en el Catálogo).
+  function wardenJunto(elt) {
+    return elt.closest('form') || elt.closest('.card, .statusrow, .panel') || elt;
+  }
+  function wardenQuitarAviso(elt) {
+    var viejo = wardenJunto(elt).nextElementSibling;
+    if (viejo && viejo.classList.contains('aviso-boton')) viejo.remove();
+  }
+  function wardenAvisoJunto(elt, texto, admin) {
+    wardenQuitarAviso(elt);
+    var div = document.createElement('div');
+    div.className = 'err aviso-boton' + (admin ? ' aviso-admin' : '');
+    div.setAttribute('role', 'alert');
+    div.textContent = texto;
+    wardenJunto(elt).after(div);
+    wardenVer(div);
+  }
+  document.addEventListener('htmx:beforeRequest', function (e) {
+    wardenQuitarAviso(e.detail.elt);
+    e.detail.xhr.wardenClave = wardenClave(wardenAncla(e.detail.elt));
+  });
+  document.addEventListener('htmx:afterSettle', function (e) {
+    var xhr = e.detail.xhr, clave = xhr && xhr.wardenClave;
+    if (!clave) return;
+    xhr.wardenClave = null; // afterSettle llega una vez por elemento: mover solo la primera
+    var avisos = e.detail.target.querySelectorAll(':scope > .aviso');
+    var destino = avisos.length && wardenBuscar(clave);
+    if (!destino) return;
+    var ref = clave.fila ? destino : destino.querySelector('h2').nextSibling;
+    avisos.forEach(function (a) { ref.parentNode.insertBefore(a, ref); });
+    wardenVer(avisos[0]);
+  });
+  // htmx descarta las respuestas 4xx/5xx y los cortes de red: sin esto el botón
+  // "no hace nada". Sin modo admin (X-Warden-Admin) también abre la ventana de la clave.
+  document.addEventListener('htmx:responseError', function (e) {
+    var xhr = e.detail.xhr, admin = !!xhr.getResponseHeader('X-Warden-Admin');
+    var texto = (xhr.responseText || '').trim().slice(0, 300) || ('El panel respondió con un error (' + xhr.status + ').');
+    wardenAvisoJunto(e.detail.elt, texto, admin);
+    var modal = document.getElementById('admin-modal');
+    if (admin && modal && !modal.open) modal.showModal();
+  });
+  document.addEventListener('htmx:sendError', function (e) {
+    wardenAvisoJunto(e.detail.elt, 'No hay conexión con el panel. Revisá que el servidor esté prendido y volvé a intentar.');
+  });
+  // Al desbloquear, los avisos de "falta el modo admin" ya no aplican.
+  document.addEventListener('htmx:afterRequest', function (e) {
+    if (e.detail.successful && e.detail.pathInfo && e.detail.pathInfo.requestPath === '/admin/unlock')
+      document.querySelectorAll('.aviso-admin').forEach(function (a) { a.remove(); });
   });
 </script>
 {{end}}

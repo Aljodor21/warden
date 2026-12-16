@@ -1,7 +1,7 @@
 {{define "backups_fragment.html"}}
-{{if .Err}}<div class="err">{{.Err}}</div>{{end}}
-{{if .Msg}}<div class="ok-msg">{{.Msg}}</div>{{end}}
-{{if .Running}}<div class="ok-msg">Backup iniciado en segundo plano — puede tardar varios minutos (depende de cuántos datos haya). Recargá esta página más tarde para ver el snapshot nuevo.</div>{{end}}
+{{if .Err}}<div class="err aviso" role="alert">{{.Err}}</div>{{end}}
+{{if .Msg}}<div class="ok-msg aviso" role="status">{{.Msg}}</div>{{end}}
+{{if .Running}}<div class="ok-msg aviso" role="status">Backup iniciado en segundo plano — puede tardar varios minutos (depende de cuántos datos haya). Recargá esta página más tarde para ver el snapshot nuevo.</div>{{end}}
 
 <div class="panel">
   <h2>Discos</h2>
