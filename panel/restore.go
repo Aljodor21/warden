@@ -14,7 +14,7 @@ import (
 // la variable de entorno se perdía ahí. Este archivo lo lee restore.sh
 // como alternativa: el panel (ya root) lo escribe/borra directo, sin
 // depender de ninguna política de sudoers.
-const restoreAutoFlagFile = "/run/warden-restore-auto"
+var restoreAutoFlagFile = "/run/warden-restore-auto"
 
 // restoreAutoFlagRefs: contador de referencias — si dos restauraciones
 // corren en paralelo (el general + un "Ya desplegué" de una app puntual),
