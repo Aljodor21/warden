@@ -40,13 +40,7 @@
       {{if .CFHost}}<div style="margin-top:0.3rem"><a href="https://{{.CFHost}}" target="_blank">https://{{.CFHost}}</a></div>{{end}}
     </div>
     <div style="display:flex; gap:0.5rem; align-items:center">
-      {{if eq .Update "nueva"}}
-      <span class="badge on">versión nueva</span>
-      <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML"
-              hx-confirm="Actualizar {{.Name}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?">Actualizar</button>
-      {{else if eq .Update "aldia"}}
-      <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>
-      {{end}}
+      {{template "update_btn" (dict "Tag" .Tag "Name" .Name "Estado" (or (and .Actualizando "corriendo") .Update))}}
       {{if .Fallo}}
       <span class="muted" title="El registro no respondió o limitó las consultas (Docker Hub sin cuenta). Se reintenta en la próxima revisión.">no se pudo revisar{{if .Update}} ahora{{end}}</span>
       {{end}}
@@ -59,7 +53,7 @@
       <a class="btn secondary" href="/edit/{{.Tag}}">Editar</a>
     </div>
   </div>
-  <div id="update-{{.Tag}}"></div>
+  {{if .Actualizando}}{{template "update_log.html" (dict "Tag" .Tag "Running" true)}}{{else}}<div id="update-{{.Tag}}"></div>{{end}}
   <div id="log-{{.Tag}}"></div>
   {{else}}
   <p class="muted">Ninguna todavía.</p>

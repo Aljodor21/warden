@@ -196,14 +196,15 @@ func TestSystemFragmentHorario(t *testing.T) {
 func TestListaBotonActualizar(t *testing.T) {
 	type row struct {
 		*Component
-		Running bool
-		Update  string
-		Fallo   bool
+		Running      bool
+		Update       string
+		Fallo        bool
+		Actualizando bool
 	}
 	renderF := func(admin bool, update string, fallo bool) string {
 		var buf bytes.Buffer
 		data := map[string]any{"Page": "catalog", "AdminUnlocked": admin, "Revisado": "2026-12-08 07:30",
-			"Installed": []row{{&Component{Tag: "immich", Name: "Immich"}, true, update, fallo}}}
+			"Installed": []row{{&Component{Tag: "immich", Name: "Immich"}, true, update, fallo, false}}}
 		if err := tmpl.ExecuteTemplate(&buf, "list.html", data); err != nil {
 			t.Fatalf("render falló: %v", err)
 		}
