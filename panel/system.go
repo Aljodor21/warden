@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,30 +65,7 @@ func tailscaleConnected() bool {
 
 func (s *server) gatherSystemView() SystemView {
 	v := SystemView{}
-
-	if _, err := exec.LookPath("tailscale"); err == nil {
-		v.TailscaleInstalled = true
-		out, err := exec.Command("tailscale", "ip", "-4").Output()
-		if err == nil {
-			ip := strings.TrimSpace(string(out))
-			if ip != "" {
-				v.TailscaleConnected = true
-				v.TailscaleIP = ip
-			}
-		}
-	}
-	if v.TailscaleConnected {
-		if _, err := os.Stat("/etc/warden/tailscale-exitnode"); err == nil {
-			v.TailscaleExitNode = true
-		}
-		if b, err := os.ReadFile("/etc/warden/tailscale-subnet"); err == nil {
-			if s := strings.TrimSpace(string(b)); s != "" {
-				v.TailscaleSubnetActive = true
-				v.TailscaleSubnet = s
-			}
-		}
-		v.TailscaleSuggestedSubnet = detectLocalSubnet()
-	}
+	tailscaleSection(&v)
 
 	if _, err := os.Stat(ageKeyPath); err == nil {
 		v.AgeKeyExists = true
@@ -96,43 +74,15 @@ func (s *server) gatherSystemView() SystemView {
 	v.CloudflareID = cloudflareTunnelID()
 	v.CloudflareHosts = cloudflareIngressHosts()
 	v.CloudflareTokenSet = cloudflareTokenExists()
-	if v.CloudflareSet {
-		// Intentar detectar el dominio del túnel siempre que haya config.
-		// Primero: extraerlo de los hosts ya configurados (sin red, instantáneo).
-		if len(v.CloudflareHosts) > 0 {
-			v.CloudflareTunnelDomain = rootDomainFromHost(v.CloudflareHosts[0])
-		}
-		// Si no hay hosts aún (túnel recién creado), consultar la API.
-		if v.CloudflareTunnelDomain == "" && v.CloudflareTokenSet {
-			v.CloudflareTunnelDomain = cloudflareTunnelDomain()
-			if v.CloudflareTunnelDomain == "" {
-				v.CloudflareZones = cloudflareZones()
-			}
-		}
-	}
+	v.CloudflareTunnelDomain, v.CloudflareZones = cloudflareDomain(
+		v.CloudflareSet, v.CloudflareTokenSet, v.CloudflareHosts, cloudflareTunnelDomain, cloudflareZones)
 	v.Runners = listRunners()
-	if entries, err := os.ReadDir(s.siteSecretsDir()); err == nil {
-		for _, e := range entries {
-			if strings.HasSuffix(e.Name(), ".tar.age") {
-				v.SecretsCount++
-			}
-		}
-		v.SecretsExist = v.SecretsCount > 0
-	}
+	v.SecretsCount = secretsCount(s.siteSecretsDir())
+	v.SecretsExist = v.SecretsCount > 0
 
 	v.Timezone = systemTimezone()
 	v.UseLocal = useLocalSuffix()
-
-	v.NtfyRunning = ntfyContainerRunning()
-	v.NtfyURL = ntfyConfiguredURL()
-	// Si ntfy está corriendo y todavía no hay URL guardada, auto-detectar y guardar.
-	if v.NtfyRunning && v.NtfyURL == "" {
-		if detected := ntfyDetectURL(); detected != "" {
-			_ = os.MkdirAll("/etc/warden", 0o755)
-			_ = os.WriteFile(ntfyURLFile, []byte(detected+"\n"), 0o644)
-			v.NtfyURL = detected
-		}
-	}
+	ntfySection(&v)
 
 	v.Lan, _ = s.lanStatus()
 	v.WatchActivo = watchTimerActive()
@@ -140,7 +90,89 @@ func (s *server) gatherSystemView() SystemView {
 	return v
 }
 
-const ntfyURLFile = "/etc/warden/ntfy-url"
+// tailscaleSection: instalado, conectado (con su IP) y, si está conectado,
+// los toggles de exit node y subnet router que guarda warden.
+func tailscaleSection(v *SystemView) {
+	if _, err := exec.LookPath("tailscale"); err != nil {
+		return
+	}
+	v.TailscaleInstalled = true
+	out, err := exec.Command("tailscale", "ip", "-4").Output()
+	ip := strings.TrimSpace(string(out))
+	if err != nil || ip == "" {
+		return
+	}
+	v.TailscaleConnected = true
+	v.TailscaleIP = ip
+	if _, err := os.Stat(tailscaleExitFile); err == nil {
+		v.TailscaleExitNode = true
+	}
+	if b, err := os.ReadFile(tailscaleSubnetFile); err == nil {
+		if sub := strings.TrimSpace(string(b)); sub != "" {
+			v.TailscaleSubnetActive = true
+			v.TailscaleSubnet = sub
+		}
+	}
+	v.TailscaleSuggestedSubnet = detectLocalSubnet()
+}
+
+// cloudflareDomain decide el dominio del túnel: primero de los hosts que ya
+// sirve (sin red, instantáneo); si no hay hosts (túnel recién creado) y hay
+// token, de la API; si la API tampoco lo sabe, devuelve las zonas de la cuenta
+// para que el usuario elija.
+func cloudflareDomain(set, tokenSet bool, hosts []string, apiDomain func() string, zones func() []string) (string, []string) {
+	if !set {
+		return "", nil
+	}
+	domain := ""
+	if len(hosts) > 0 {
+		domain = rootDomainFromHost(hosts[0])
+	}
+	if domain != "" || !tokenSet {
+		return domain, nil
+	}
+	if domain = apiDomain(); domain != "" {
+		return domain, nil
+	}
+	return "", zones()
+}
+
+// secretsCount: cuántos respaldos cifrados de credenciales (*.tar.age) hay.
+func secretsCount(dir string) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tar.age") {
+			n++
+		}
+	}
+	return n
+}
+
+// ntfySection: si ntfy corre y todavía no hay URL guardada, la detecta y la
+// guarda (así las alertas funcionan sin configurar nada).
+func ntfySection(v *SystemView) {
+	v.NtfyRunning = ntfyContainerRunning()
+	v.NtfyURL = ntfyConfiguredURL()
+	if v.NtfyRunning && v.NtfyURL == "" {
+		if detected := ntfyDetectURL(); detected != "" {
+			_ = os.MkdirAll(filepath.Dir(ntfyURLFile), 0o755)
+			_ = os.WriteFile(ntfyURLFile, []byte(detected+"\n"), 0o644)
+			v.NtfyURL = detected
+		}
+	}
+}
+
+// Archivos de estado que comparten warden (bash) y el panel. Son variables
+// y no constantes para que los tests usen una carpeta temporal y no /etc.
+var (
+	ntfyURLFile         = "/etc/warden/ntfy-url"
+	tailscaleExitFile   = "/etc/warden/tailscale-exitnode"
+	tailscaleSubnetFile = "/etc/warden/tailscale-subnet"
+)
 
 func ntfyConfiguredURL() string {
 	b, err := os.ReadFile(ntfyURLFile)
@@ -180,7 +212,7 @@ func (s *server) handleNtfyURLSave(w http.ResponseWriter, r *http.Request) {
 	if url == "" {
 		_ = os.Remove(ntfyURLFile)
 	} else {
-		_ = os.MkdirAll("/etc/warden", 0o755)
+		_ = os.MkdirAll(filepath.Dir(ntfyURLFile), 0o755)
 		_ = os.WriteFile(ntfyURLFile, []byte(url+"\n"), 0o644)
 	}
 	withSys := func() map[string]any { return map[string]any{"Sys": s.gatherSystemView()} }
