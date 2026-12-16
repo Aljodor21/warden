@@ -328,12 +328,13 @@
   .storecard-desc { font-size: 0.8rem; color: var(--muted); line-height: 1.45;
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 
-  /* spinner */
-  .spinner { display: none; width: 12px; height: 12px; margin-left: 0.45rem;
-             border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+  /* Botón trabajando: la clase la pone el JS de abajo mientras dura la petición.
+     currentColor para que se vea en botones claros y oscuros de cualquier tema. */
+  button.ocupado::after { content: ""; display: inline-block; width: 12px; height: 12px; margin-left: 0.45rem;
+             border: 2px solid currentColor; border-right-color: transparent;
              border-radius: 50%; vertical-align: -2px;
              animation: warden-spin 0.65s linear infinite; }
-  .htmx-request .spinner, .htmx-request.spinner { display: inline-block; }
+  @media (prefers-reduced-motion: reduce) { button.ocupado::after { animation-duration: 2s; } }
   @keyframes warden-spin { to { transform: rotate(360deg); } }
   form.htmx-request, button.htmx-request { pointer-events: none; opacity: 0.65; }
 
@@ -434,9 +435,26 @@
     wardenJunto(elt).after(div);
     wardenVer(div);
   }
+  // Botón trabajando: mientras dura la petición, el botón que se tocó muestra
+  // el spinner y los del formulario quedan deshabilitados (ni doble clic ni
+  // Enter mandan otra). Vale para todos los botones del panel sin marcarlos.
+  function wardenBotones(e) {
+    var elt = e.detail.elt;
+    if (elt.tagName === 'BUTTON') return { todos: [elt], tocado: elt };
+    if (elt.tagName !== 'FORM') return null; // polling de logs y similares
+    var ev = e.detail.requestConfig && e.detail.requestConfig.triggeringEvent;
+    return {
+      todos: Array.prototype.filter.call(elt.querySelectorAll('button'), function (b) { return !b.disabled; }),
+      tocado: (ev && ev.submitter) || elt.querySelector('button[type=submit], button:not([type])')
+    };
+  }
   document.addEventListener('htmx:beforeRequest', function (e) {
     wardenQuitarAviso(e.detail.elt);
     e.detail.xhr.wardenClave = wardenClave(wardenAncla(e.detail.elt));
+    var b = e.detail.xhr.wardenBotones = wardenBotones(e);
+    if (!b) return;
+    b.todos.forEach(function (x) { x.disabled = true; });
+    if (b.tocado) b.tocado.classList.add('ocupado');
   });
   document.addEventListener('htmx:afterSettle', function (e) {
     var xhr = e.detail.xhr, clave = xhr && xhr.wardenClave;
@@ -463,6 +481,11 @@
   });
   // Al desbloquear, los avisos de "falta el modo admin" ya no aplican.
   document.addEventListener('htmx:afterRequest', function (e) {
+    var b = e.detail.xhr && e.detail.xhr.wardenBotones;
+    if (b) {
+      b.todos.forEach(function (x) { x.disabled = false; });
+      if (b.tocado) b.tocado.classList.remove('ocupado');
+    }
     if (e.detail.successful && e.detail.pathInfo && e.detail.pathInfo.requestPath === '/admin/unlock')
       document.querySelectorAll('.aviso-admin').forEach(function (a) { a.remove(); });
   });

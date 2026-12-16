@@ -79,7 +79,7 @@
     <span class="badge on">activo</span>
     {{else if .B.HasBackupDisk}}
     <form hx-post="/backups/register-timer" hx-target="#backups-content" hx-swap="innerHTML">
-      <button class="btn" type="submit">Activar<span class="spinner"></span></button>
+      <button class="btn" type="submit">Activar</button>
     </form>
     {{else}}
     <span class="badge off">necesita un disco de backup primero</span>
@@ -168,7 +168,7 @@
   {{if .B.DiskMounted}}
   <form hx-post="/backups/now" hx-target="#backups-content" hx-swap="innerHTML">
     <button class="btn" type="submit" {{if .Running}}disabled{{end}}>
-      {{if .Running}}Backup en progreso…{{else}}Hacer backup ahora{{end}}<span class="spinner"></span>
+      {{if .Running}}Backup en progreso…{{else}}Hacer backup ahora{{end}}
     </button>
   </form>
   {{if .Running}}{{template "backup_log.html" (dict "Running" true "Log" "" "Done" false)}}{{end}}
@@ -198,7 +198,7 @@
             onsubmit="return confirm('¿Restaurar desde la corrida del {{.WhenFull}}?')" style="margin-top:0.2rem">
         <input type="hidden" name="files_id" value="{{.FilesID}}">
         <input type="hidden" name="db_id" value="{{.DBID}}">
-        <button class="iconbtn" type="submit">Restaurar desde aquí<span class="spinner"></span></button>
+        <button class="iconbtn" type="submit">Restaurar desde aquí</button>
       </form>
     </div>
     {{end}}

@@ -29,7 +29,7 @@
   </h2>
   <div class="muted" style="display:flex; gap:0.6rem; align-items:center; margin:-0.3rem 0 0.8rem">
     <span>Versiones revisadas: {{if .Revisado}}{{.Revisado}}{{else}}todavía no{{end}} (se revisan solas una vez al día).</span>
-    <button class="btn secondary" hx-post="/updates/check" hx-target="#updates-msg" hx-disabled-elt="this">Revisar ahora<span class="spinner"></span></button>
+    <button class="btn secondary" hx-post="/updates/check" hx-target="#updates-msg">Revisar ahora</button>
   </div>
   <div id="updates-msg"></div>
   {{range .Installed}}
@@ -42,7 +42,7 @@
     <div style="display:flex; gap:0.5rem; align-items:center">
       {{if eq .Update "nueva"}}
       <span class="badge on">versión nueva</span>
-      <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML" hx-disabled-elt="this"
+      <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML"
               hx-confirm="Actualizar {{.Name}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?">Actualizar</button>
       {{else if eq .Update "aldia"}}
       <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>

@@ -99,7 +99,7 @@ jobs:
     <form hx-post="/runner/register" hx-target="#runner-reg-result" hx-swap="innerHTML">
       <input type="hidden" name="install" value="{{.Install}}">
       <input type="password" name="token" placeholder="Pegá el token aquí" required>
-      <p><button class="btn" type="submit">Registrar runner<span class="spinner"></span></button></p>
+      <p><button class="btn" type="submit">Registrar runner</button></p>
     </form>
     {{end}}
     <div id="runner-reg-result"></div>
