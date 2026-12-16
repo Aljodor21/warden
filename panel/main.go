@@ -272,14 +272,9 @@ func (s *server) netRates(h Health) (down, up float64) {
 	if !s.lastNetTime.IsZero() {
 		dt := now.Sub(s.lastNetTime).Seconds()
 		if dt > 0 {
-			down = float64(rx-s.lastRx) / dt
-			up = float64(tx-s.lastTx) / dt
-			if down < 0 {
-				down = 0
-			}
-			if up < 0 {
-				up = 0
-			}
+			// Contadores que bajan (reinicio de la interfaz): 0, no negativo.
+			down = max(float64(rx-s.lastRx)/dt, 0)
+			up = max(float64(tx-s.lastTx)/dt, 0)
 		}
 	}
 	s.lastRx, s.lastTx, s.lastNetTime = rx, tx, now
@@ -627,6 +622,10 @@ func (s *server) handleDeleteAppWithToken(w http.ResponseWriter, r *http.Request
 // (bug real: apps "borradas" seguían accesibles en su puerto). No toca apps
 // CI/CD (su contenedor lo administra el runner) ni los datos en WARDEN_DATA
 // (por si se reinstala).
+// secretsEnvDir: los .env con secretos de cada app ('warden secrets').
+// Variable para que los tests no lean /etc.
+var secretsEnvDir = "/etc/warden/secrets"
+
 func (s *server) stopAndCleanApp(c *Component, tag string) {
 	if c.IsDeployed() {
 		return
@@ -638,7 +637,7 @@ func (s *server) stopAndCleanApp(c *Component, tag string) {
 		compose := s.root + "/" + c.Install
 		if _, err := os.Stat(compose); err == nil {
 			args := []string{"compose", "-f", compose}
-			envf := "/etc/warden/secrets/" + tag + ".env"
+			envf := secretsEnvDir + "/" + tag + ".env"
 			if _, err := os.Stat(envf); err == nil {
 				args = append(args, "--env-file", envf)
 			}

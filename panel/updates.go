@@ -11,7 +11,8 @@ import (
 
 // updatesFile lo escribe 'warden updates' (una vez al día desde watch, o con
 // el botón Revisar ahora).
-const updatesFile = "/var/lib/warden/updates.json"
+// Variable para que los tests usen un archivo temporal.
+var updatesFile = "/var/lib/warden/updates.json"
 
 type updatesState struct {
 	Revisado   string         `json:"revisado"`
