@@ -17,7 +17,7 @@ func TestBotonActualizarSigueLaTarea(t *testing.T) {
 		s.handleUpdatePoll(rec, httptest.NewRequest("GET", "/app/update-log?tag="+tag, nil))
 		return rec.Body.String()
 	}
-	p := updateProc("demo-upd")
+	p := updateProcs.get("demo-upd")
 	p.start()
 	corriendo := poll("demo-upd")
 	if !strings.Contains(corriendo, `id="update-btn-demo-upd" hx-swap-oob="true"`) ||

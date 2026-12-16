@@ -165,11 +165,31 @@ func (s *server) storeTemplateByTag(tag string) *portainerTemplate {
 // plantilla, para que el importador lo adapte (puerto libre, datos, kind).
 func composeFromTemplate(t portainerTemplate, tag string) string {
 	var b strings.Builder
-	b.WriteString("services:\n")
-	b.WriteString("  " + tag + ":\n")
-	b.WriteString("    image: " + t.Image + "\n")
-	var portLines []string
-	for _, raw := range t.Ports {
+	b.WriteString("services:\n  " + tag + ":\n    image: " + t.Image + "\n")
+	vols, named := templateVolumes(t.Volumes, tag)
+	writeSection(&b, "    ports:\n", templatePorts(t.Ports))
+	writeSection(&b, "    volumes:\n", vols)
+	writeSection(&b, "    environment:\n", templateEnv(t.Env))
+	writeSection(&b, "volumes:\n", named)
+	return b.String()
+}
+
+// writeSection escribe el encabezado y sus líneas, o nada si no hay líneas:
+// el compose no lleva secciones vacías.
+func writeSection(b *strings.Builder, header string, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	b.WriteString(header)
+	for _, l := range lines {
+		b.WriteString(l)
+	}
+}
+
+// templatePorts: "host:contenedor" por puerto, con /udp cuando aplica.
+func templatePorts(ports []json.RawMessage) []string {
+	var lines []string
+	for _, raw := range ports {
 		h, c, proto := parsePortRaw(raw)
 		if c == "" {
 			continue
@@ -178,51 +198,34 @@ func composeFromTemplate(t portainerTemplate, tag string) string {
 		if proto == "udp" {
 			m += "/udp"
 		}
-		portLines = append(portLines, m)
+		lines = append(lines, fmt.Sprintf("      - \"%s\"\n", m))
 	}
-	if len(portLines) > 0 {
-		b.WriteString("    ports:\n")
-		for _, p := range portLines {
-			fmt.Fprintf(&b, "      - \"%s\"\n", p)
+	return lines
+}
+
+// templateVolumes: un volumen con nombre <tag>-vol<i> por cada ruta del
+// contenedor; devuelve las líneas del servicio y los nombres a declarar.
+func templateVolumes(vols []portainerVolume, tag string) (lines, named []string) {
+	for i, v := range vols {
+		if v.Container == "" {
+			continue
 		}
+		vn := fmt.Sprintf("%s-vol%d", tag, i)
+		lines = append(lines, fmt.Sprintf("      - \"%s:%s\"\n", vn, v.Container))
+		named = append(named, "  "+vn+":\n")
 	}
-	var named []string
-	if len(t.Volumes) > 0 {
-		var volLines []string
-		for i, v := range t.Volumes {
-			if v.Container == "" {
-				continue
-			}
-			vn := fmt.Sprintf("%s-vol%d", tag, i)
-			volLines = append(volLines, fmt.Sprintf("      - \"%s:%s\"\n", vn, v.Container))
-			named = append(named, vn)
-		}
-		if len(volLines) > 0 {
-			b.WriteString("    volumes:\n")
-			for _, l := range volLines {
-				b.WriteString(l)
-			}
-		}
-	}
-	var envLines []string
-	for _, e := range t.Env {
+	return lines, named
+}
+
+// templateEnv: solo las variables que traen valor por defecto.
+func templateEnv(env []portainerEnv) []string {
+	var lines []string
+	for _, e := range env {
 		if e.Name != "" && e.Default != "" {
-			envLines = append(envLines, fmt.Sprintf("      %s: \"%s\"\n", e.Name, escapeYAMLValue(e.Default)))
+			lines = append(lines, fmt.Sprintf("      %s: \"%s\"\n", e.Name, escapeYAMLValue(e.Default)))
 		}
 	}
-	if len(envLines) > 0 {
-		b.WriteString("    environment:\n")
-		for _, l := range envLines {
-			b.WriteString(l)
-		}
-	}
-	if len(named) > 0 {
-		b.WriteString("volumes:\n")
-		for _, vn := range named {
-			b.WriteString("  " + vn + ":\n")
-		}
-	}
-	return b.String()
+	return lines
 }
 
 // parsePortRaw parsea UN puerto de Portainer (string "8080:80/tcp" o objeto

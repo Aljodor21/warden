@@ -3,26 +3,10 @@ package main
 import (
 	"net/http"
 	"strings"
-	"sync"
 )
 
-// installProcs: un bgProcess por tag, para instalar varios componentes del
-// catálogo sin que sus logs se pisen entre sí.
-var (
-	installMu    sync.Mutex
-	installProcs = map[string]*bgProcess{}
-)
-
-func installProc(tag string) *bgProcess {
-	installMu.Lock()
-	defer installMu.Unlock()
-	p, ok := installProcs[tag]
-	if !ok {
-		p = &bgProcess{}
-		installProcs[tag] = p
-	}
-	return p
-}
+// installProcs: instalar varios componentes del catálogo sin que sus logs se pisen.
+var installProcs procsByTag
 
 // handleCatalogInstallStart: instala UN componente del catálogo genérico
 // (ej. filebrowser) con un click — corre 'warden install-component <tag>',
@@ -35,7 +19,7 @@ func (s *server) handleCatalogInstallStart(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Falta el tag.", http.StatusBadRequest)
 		return
 	}
-	proc := installProc(tag)
+	proc := installProcs.get(tag)
 	if proc.start() {
 		go func() {
 			ctx, cancel := bgCtx3min()
@@ -51,7 +35,7 @@ func (s *server) handleCatalogInstallPoll(w http.ResponseWriter, r *http.Request
 }
 
 func (s *server) renderCatalogInstallLog(w http.ResponseWriter, tag string) {
-	logText, running, done := installProc(tag).snapshot()
+	logText, running, done := installProcs.get(tag).snapshot()
 	render(w, "catalog_install_log.html", map[string]any{
 		"Tag": tag, "Log": logText, "Running": running, "Done": done,
 	})

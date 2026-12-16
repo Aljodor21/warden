@@ -188,18 +188,10 @@ func diskHasFS(disk string) bool {
 	return strings.TrimSpace(string(out)) != ""
 }
 
-func backupMount() string {
-	if m := os.Getenv("WARDEN_BACKUP_MOUNT"); m != "" {
-		return m
-	}
-	return "/mnt/warden-backup"
-}
+func backupMount() string { return envOr("WARDEN_BACKUP_MOUNT", "/mnt/warden-backup") }
 
 func resticPassFile() string {
-	if p := os.Getenv("RESTIC_PASS_FILE"); p != "" {
-		return p
-	}
-	return "/root/.warden-restic-password"
+	return envOr("RESTIC_PASS_FILE", "/root/.warden-restic-password")
 }
 
 // timerInfo lee el estado real de warden-backup.timer — no asume nada: si
@@ -235,35 +227,32 @@ func parseTimerTime(raw string) string {
 	}
 	// Caso 1: microsegundos desde epoch (entero)
 	if usec, err := strconv.ParseInt(raw, 10, 64); err == nil && usec > 0 {
-		t := time.Unix(usec/1_000_000, (usec%1_000_000)*1000)
-		return t.Local().Format("02 Jan, 15:04")
+		return time.UnixMicro(usec).Local().Format("02 Jan, 15:04")
 	}
-	// Caso 2: string formateado por systemctl — puede traer el nombre del día
-	// en inglés ("Thu 2026-06-26 04:00:00 UTC") o en el idioma del sistema
-	// ("jue 2026-06-26 04:00:00 UTC"). Primero intentamos con nombre inglés;
-	// si falla, saltamos el primer campo (el nombre del día) y parseamos solo
-	// la fecha+hora+zona, que siempre viene en formato estándar.
-	for _, layout := range []string{
-		"Mon 2006-01-02 15:04:05 MST",
-		"Mon 2006-01-02 15:04:05 -0700",
-	} {
-		if t, err := time.Parse(layout, raw); err == nil {
-			return t.Local().Format("02 Jan, 15:04")
-		}
+	// Caso 2: texto de systemctl. El día puede venir en inglés ("Thu ...") o en
+	// el idioma del sistema ("jue ..."): si no entra con el día, se prueba sin
+	// él; fecha, hora y zona siempre vienen en formato estándar.
+	if t, ok := parseFirst(raw, "Mon 2006-01-02 15:04:05 MST", "Mon 2006-01-02 15:04:05 -0700"); ok {
+		return t
 	}
 	if fields := strings.Fields(raw); len(fields) >= 3 {
-		withoutDay := strings.Join(fields[1:], " ")
-		for _, layout := range []string{
-			"2006-01-02 15:04:05 MST",
-			"2006-01-02 15:04:05 -0700",
-			"2006-01-02 15:04:05",
-		} {
-			if t, err := time.Parse(layout, withoutDay); err == nil {
-				return t.Local().Format("02 Jan, 15:04")
-			}
+		if t, ok := parseFirst(strings.Join(fields[1:], " "),
+			"2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 -0700", "2006-01-02 15:04:05"); ok {
+			return t
 		}
 	}
 	return raw
+}
+
+// parseFirst prueba los formatos en orden y devuelve la hora local del primero
+// que entra.
+func parseFirst(raw string, layouts ...string) (string, bool) {
+	for _, l := range layouts {
+		if t, err := time.Parse(l, raw); err == nil {
+			return t.Local().Format("02 Jan, 15:04"), true
+		}
+	}
+	return "", false
 }
 
 func repoSizeHuman(repo string) string {
@@ -500,7 +489,7 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		}
 		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths}
 		if fs.Summary.TotalBytesProcessed > 0 {
-			run.FilesSize = humanFileSize(fs.Summary.TotalBytesProcessed)
+			run.FilesSize = humanBytes(fs.Summary.TotalBytesProcessed)
 		}
 		// El "compañero" de db: el más cercano en el tiempo, dentro de 1 minuto.
 		var best Snapshot
@@ -522,7 +511,7 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		if bestDiff <= time.Minute {
 			run.DBID = best.ID
 			if best.Summary.TotalBytesProcessed > 0 {
-				run.DBSize = humanFileSize(best.Summary.TotalBytesProcessed)
+				run.DBSize = humanBytes(best.Summary.TotalBytesProcessed)
 			}
 		}
 		runs = append(runs, run)
@@ -582,11 +571,6 @@ func (s *server) handleBackupNow(w http.ResponseWriter, r *http.Request) {
 		s.invalidateSnapCache()
 	}()
 	render(w, "backups_fragment.html", map[string]any{"B": s.gatherBackupsView(), "Running": true})
-}
-
-func (s *server) handleBackupNowLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.backupProc.snapshot()
-	render(w, "backup_log.html", map[string]any{"Log": logText, "Running": running, "Done": done})
 }
 
 // Activar el timer es rápido y seguro de ejecutar sin TTY SOLO si ya hay un
@@ -679,13 +663,6 @@ func (s *server) handleDiskPrepare(w http.ResponseWriter, r *http.Request) {
 		s.invalidateSnapCache()
 	}()
 	render(w, "disk_prep_log.html", map[string]any{"Running": true})
-}
-
-func (s *server) handleDiskPrepareLog(w http.ResponseWriter, r *http.Request) {
-	logText, running, done := s.diskPrep.snapshot()
-	render(w, "disk_prep_log.html", map[string]any{
-		"Log": logText, "Running": running, "Done": done,
-	})
 }
 
 func runDiskPrepare(ctx context.Context, proc *bgProcess, dev, mount, passfile string) {
