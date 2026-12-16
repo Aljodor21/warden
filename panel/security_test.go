@@ -58,11 +58,7 @@ func TestComponentFileNoEjecutaNadaAlHacerSource(t *testing.T) {
 func TestGuardarAppPideAdmin(t *testing.T) {
 	root := t.TempDir()
 	s := &server{root: root, siteCatalogDir: root + "/site/catalog", adminSess: newAdminSessions(), passwordHash: "x"}
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /edit/{tag}", s.handleEditSave)
-	mux.HandleFunc("POST /new/install", s.handleEditSave)
-	mux.HandleFunc("POST /new/deploy", s.handleNewDeploySave)
-	mux.HandleFunc("POST /publish", s.handlePublish)
+	mux := s.routes()
 
 	for _, ruta := range []string{"/edit/demo", "/new/install", "/new/deploy", "/publish"} {
 		rec := httptest.NewRecorder()
@@ -109,20 +105,29 @@ func TestSameOriginCortaCSRF(t *testing.T) {
 	}
 }
 
-// Activar o desactivar el horario apaga el servidor: sin modo admin no corre.
-func TestHorarioPideAdmin(t *testing.T) {
-	s := &server{adminSess: newAdminSessions(), passwordHash: "x"}
-	sinDatos := func() map[string]any { return map[string]any{"Sys": SystemView{}} }
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST /system/horario", s.requireAdmin("system_fragment.html", sinDatos, s.handleHorarioOn))
-	mux.HandleFunc("POST /system/horario-off", s.requireAdmin("system_fragment.html", sinDatos, s.handleHorarioOff))
-	for _, ruta := range []string{"/system/horario", "/system/horario-off"} {
-		rec := httptest.NewRecorder()
+// Sin modo admin, un botón que lo necesita tiene que avisar junto al botón:
+// 403 con el texto y la marca X-Warden-Admin para que el navegador abra la
+// ventana de la clave. Antes se redibujaba la sección con el aviso arriba de
+// todo (o no salía nada) y parecía que el botón no hacía nada.
+func TestAccionSinAdminAvisaJuntoAlBoton(t *testing.T) {
+	s := &server{root: t.TempDir(), adminSess: newAdminSessions(), passwordHash: "x"}
+	h := s.routes()
+	rutas := []string{
+		"/app/immich/update", "/updates/check", "/system/horario", "/system/horario-off",
+		"/system/ntfy-test", "/backups/set-passfile", "/backups/now", "/nas/add",
+		"/tienda/install", "/backups/restore", "/system/vpn", "/edit/immich/compose",
+		"/edit/immich", "/new/install", "/new/deploy", "/publish", "/app/immich/env",
+	}
+	for _, ruta := range rutas {
 		req := httptest.NewRequest("POST", ruta, strings.NewReader("apagar=23:30&prender=07:00"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		mux.ServeHTTP(rec, req)
-		if !strings.Contains(rec.Body.String(), "Desbloqueá el modo admin") {
-			t.Errorf("%s sin admin no pidió el modo admin", ruta)
+		req.Header.Set("HX-Request", "true")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || rec.Header().Get("X-Warden-Admin") != "1" ||
+			!strings.Contains(rec.Body.String(), "modo admin") {
+			t.Errorf("%s sin admin: código %d, X-Warden-Admin=%q, cuerpo %.80q",
+				ruta, rec.Code, rec.Header().Get("X-Warden-Admin"), rec.Body.String())
 		}
 	}
 }

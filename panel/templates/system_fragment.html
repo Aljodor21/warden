@@ -1,6 +1,6 @@
 {{define "system_fragment.html"}}
-{{if .Err}}<div class="err">{{.Err}}</div>{{end}}
-{{if .Output}}<div class="ok-msg" style="white-space:pre-wrap">{{.Output}}</div>{{end}}
+{{if .Err}}<div class="err aviso" role="alert">{{.Err}}</div>{{end}}
+{{if .Output}}<div class="ok-msg aviso" role="status" style="white-space:pre-wrap">{{.Output}}</div>{{end}}
 
 <div class="panel" style="margin-bottom:1rem">
   <h2>GitHub Runners</h2>

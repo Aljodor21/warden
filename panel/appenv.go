@@ -185,10 +185,6 @@ func (s *server) handleEnvForm(w http.ResponseWriter, r *http.Request) {
 
 // handleEnvSave guarda el .env que se editó en el formulario.
 func (s *server) handleEnvSave(w http.ResponseWriter, r *http.Request) {
-	if !s.isAdmin(r) {
-		http.Error(w, "Desbloqueá el modo admin (botón arriba) para guardar variables.", http.StatusForbidden)
-		return
-	}
 	c, err := s.deployedComponent(r.PathValue("tag"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)

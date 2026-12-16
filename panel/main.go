@@ -145,8 +145,20 @@ func main() {
 		log.Printf("AVISO: no pude leer %s — el panel queda SIN contraseña. Solo para pruebas locales.", *passFile)
 	}
 
-	noExtra := func() map[string]any { return map[string]any{} }
+	srv := &http.Server{
+		Addr:         *addr,
+		Handler:      s.routes(),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second, // 'publish' puede tardar un poco
+		IdleTimeout:  60 * time.Second,
+	}
+	log.Printf("warden-panel escuchando en %s (catálogo: %s + %s)", *addr, s.repoCatalogDir, s.siteCatalogDir)
+	log.Fatal(srv.ListenAndServe())
+}
 
+// routes arma el router del panel. Aparte de main para que los tests usen
+// las mismas rutas y los mismos candados que el server de verdad.
+func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.handleDashboard)
 	mux.HandleFunc("GET /partials/health", s.handleHealthPartial)
@@ -156,100 +168,88 @@ func main() {
 	mux.HandleFunc("GET /appearance/server-image-file", s.handleServerImageFile)
 	mux.HandleFunc("GET /catalog", s.handleList)
 	mux.HandleFunc("GET /app/{tag}/logs", s.handleAppLogs)
-	mux.HandleFunc("POST /app/{tag}/update", s.requireAdmin("err_inline.html", noExtra, s.handleUpdateStart))
+	mux.HandleFunc("POST /app/{tag}/update", s.requireAdmin(s.handleUpdateStart))
 	mux.HandleFunc("GET /app/update-log", s.handleUpdatePoll)
-	mux.HandleFunc("POST /updates/check", s.requireAdmin("err_inline.html", noExtra, s.handleUpdatesCheck))
+	mux.HandleFunc("POST /updates/check", s.requireAdmin(s.handleUpdatesCheck))
 	mux.HandleFunc("GET /app/{tag}/logs/poll", s.handleAppLogsPoll)
 	mux.HandleFunc("GET /app/{tag}/logs/close", s.handleAppLogsClose)
 	mux.HandleFunc("GET /app/{tag}/steps", s.handleAppSteps)
 	mux.HandleFunc("GET /app/{tag}/env", s.handleEnvForm)
-	mux.HandleFunc("POST /app/{tag}/env", s.handleEnvSave)
+	mux.HandleFunc("POST /app/{tag}/env", s.requireAdmin(s.handleEnvSave))
 	mux.HandleFunc("GET /edit/{tag}", s.handleEditForm)
-	mux.HandleFunc("POST /edit/{tag}", s.handleEditSave)
-	mux.HandleFunc("POST /edit/{tag}/compose", s.requireAdmin("err_inline.html", noExtra, s.handleComposeSave))
-	mux.HandleFunc("POST /delete/{tag}", s.requireAdmin("err_inline.html", noExtra, s.handleDeleteApp))
-	mux.HandleFunc("POST /delete/{tag}/with-token", s.requireAdmin("err_inline.html", noExtra, s.handleDeleteAppWithToken))
+	mux.HandleFunc("POST /edit/{tag}", s.requireAdmin(s.handleEditSave))
+	mux.HandleFunc("POST /edit/{tag}/compose", s.requireAdmin(s.handleComposeSave))
+	mux.HandleFunc("POST /delete/{tag}", s.requireAdmin(s.handleDeleteApp))
+	mux.HandleFunc("POST /delete/{tag}/with-token", s.requireAdmin(s.handleDeleteAppWithToken))
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/new/deploy", http.StatusSeeOther)
 	})
 	mux.HandleFunc("GET /new/install", s.handleEditForm)
-	mux.HandleFunc("POST /new/install", s.handleEditSave)
+	mux.HandleFunc("POST /new/install", s.requireAdmin(s.handleEditSave))
 	mux.HandleFunc("GET /new/deploy", s.handleNewDeployForm)
-	mux.HandleFunc("POST /new/deploy", s.handleNewDeploySave)
+	mux.HandleFunc("POST /new/deploy", s.requireAdmin(s.handleNewDeploySave))
 	mux.HandleFunc("POST /new/deploy/check-runner", s.handleCheckRunner)
-	mux.HandleFunc("POST /runner/register", s.requireAdmin("runner_register_log.html", noExtra, s.handleRunnerRegisterStart))
+	mux.HandleFunc("POST /runner/register", s.requireAdmin(s.handleRunnerRegisterStart))
 	mux.HandleFunc("GET /runner/register-log", s.handleRunnerRegisterPoll)
-	mux.HandleFunc("POST /catalog/install/{tag}", s.requireAdmin("catalog_install_log.html", noExtra, s.handleCatalogInstallStart))
+	mux.HandleFunc("POST /catalog/install/{tag}", s.requireAdmin(s.handleCatalogInstallStart))
 	mux.HandleFunc("GET /catalog/install-log", s.handleCatalogInstallPoll)
-	mux.HandleFunc("POST /backups/restore", s.requireAdmin("restore_log.html", noExtra, s.handleRestoreStart))
-	mux.HandleFunc("POST /backups/restore-from", s.requireAdmin("restore_log.html", noExtra, s.handleRestoreFromSnapshot))
+	mux.HandleFunc("POST /backups/restore", s.requireAdmin(s.handleRestoreStart))
+	mux.HandleFunc("POST /backups/restore-from", s.requireAdmin(s.handleRestoreFromSnapshot))
 	mux.HandleFunc("GET /backups/restore-log", s.handleRestorePoll)
-	mux.HandleFunc("POST /publish", s.handlePublish)
+	mux.HandleFunc("POST /publish", s.requireAdmin(s.handlePublish))
 	mux.HandleFunc("GET /publish-log", s.handlePublishPoll)
 	mux.HandleFunc("GET /tienda", s.handleTienda)
-	mux.HandleFunc("POST /tienda/install", s.requireAdmin("tienda_log.html", noExtra, s.handleTiendaInstall))
-	mux.HandleFunc("POST /tienda/import", s.requireAdmin("tienda_log.html", noExtra, s.handleTiendaImport))
+	mux.HandleFunc("POST /tienda/install", s.requireAdmin(s.handleTiendaInstall))
+	mux.HandleFunc("POST /tienda/import", s.requireAdmin(s.handleTiendaImport))
 	mux.HandleFunc("GET /tienda/import-log", s.handleTiendaImportLog)
-	withUsers := func() map[string]any { return map[string]any{"Users": s.nasUsers()} }
 	mux.HandleFunc("GET /nas", s.handleNAS)
-	mux.HandleFunc("POST /nas/add", s.requireAdmin("nas_fragment.html", withUsers, s.handleNASAdd))
-	mux.HandleFunc("POST /nas/del", s.requireAdmin("nas_fragment.html", withUsers, s.handleNASDel))
-	mux.HandleFunc("POST /nas/reveal", s.requireAdmin("err_inline.html", noExtra, s.handleNASReveal))
+	mux.HandleFunc("POST /nas/add", s.requireAdmin(s.handleNASAdd))
+	mux.HandleFunc("POST /nas/del", s.requireAdmin(s.handleNASDel))
+	mux.HandleFunc("POST /nas/reveal", s.requireAdmin(s.handleNASReveal))
 	mux.HandleFunc("POST /admin/unlock", s.handleAdminUnlock)
 	mux.HandleFunc("POST /admin/lock", s.handleAdminLock)
 	mux.HandleFunc("GET /admin/status", s.handleAdminStatus)
-	withSys := func() map[string]any { return map[string]any{"Sys": s.gatherSystemView()} }
 	mux.HandleFunc("GET /system", s.handleSystem)
-	mux.HandleFunc("POST /system/vpn", s.requireAdmin("err_inline.html", noExtra, s.handleVPNInstall))
+	mux.HandleFunc("POST /system/vpn", s.requireAdmin(s.handleVPNInstall))
 	mux.HandleFunc("GET /system/vpn-log", s.handleVPNLog)
-	mux.HandleFunc("POST /system/vpn-exit-node", s.requireAdmin("system_fragment.html", withSys, s.handleVPNExitNode))
-	mux.HandleFunc("POST /system/vpn-subnet", s.requireAdmin("system_fragment.html", withSys, s.handleVPNSubnet))
-	mux.HandleFunc("POST /system/secrets-init", s.requireAdmin("system_fragment.html", withSys, s.handleSecretsInit))
-	mux.HandleFunc("POST /system/secrets-save", s.requireAdmin("system_fragment.html", withSys, s.handleSecretsSave))
-	mux.HandleFunc("POST /system/cloudflare-init", s.requireAdmin("cloudflare_log.html", noExtra, s.handleCloudflareInitStart))
-	mux.HandleFunc("POST /system/cloudflare-reset", s.requireAdmin("system_fragment.html", withSys, s.handleCloudflareReset))
+	mux.HandleFunc("POST /system/vpn-exit-node", s.requireAdmin(s.handleVPNExitNode))
+	mux.HandleFunc("POST /system/vpn-subnet", s.requireAdmin(s.handleVPNSubnet))
+	mux.HandleFunc("POST /system/secrets-init", s.requireAdmin(s.handleSecretsInit))
+	mux.HandleFunc("POST /system/secrets-save", s.requireAdmin(s.handleSecretsSave))
+	mux.HandleFunc("POST /system/cloudflare-init", s.requireAdmin(s.handleCloudflareInitStart))
+	mux.HandleFunc("POST /system/cloudflare-reset", s.requireAdmin(s.handleCloudflareReset))
 	mux.HandleFunc("GET /system/cloudflare-log", s.handleCloudflareInitPoll)
-	mux.HandleFunc("POST /system/cloudflare-token", s.requireAdmin("system_fragment.html", withSys, s.handleSaveCloudflareToken))
-	mux.HandleFunc("POST /system/reset", s.requireAdmin("system_fragment.html", withSys, s.handleReset))
+	mux.HandleFunc("POST /system/cloudflare-token", s.requireAdmin(s.handleSaveCloudflareToken))
+	mux.HandleFunc("POST /system/reset", s.requireAdmin(s.handleReset))
 	mux.HandleFunc("GET /system/reset-log", s.handleResetLog)
-	mux.HandleFunc("POST /system/horario", s.requireAdmin("system_fragment.html", withSys, s.handleHorarioOn))
-	mux.HandleFunc("POST /system/horario-off", s.requireAdmin("system_fragment.html", withSys, s.handleHorarioOff))
-	mux.HandleFunc("POST /system/lan-apply", s.requireAdmin("system_fragment.html", withSys, s.handleLanApply))
-	mux.HandleFunc("POST /system/watch-install", s.requireAdmin("system_fragment.html", withSys, s.handleWatchInstall))
-	mux.HandleFunc("POST /system/timezone", s.requireAdmin("system_fragment.html", withSys, s.handleSetTimezone))
-	mux.HandleFunc("POST /system/local-toggle", s.requireAdmin("system_fragment.html", withSys, s.handleLocalToggle))
-	mux.HandleFunc("POST /system/ntfy-url", s.requireAdmin("system_fragment.html", withSys, s.handleNtfyURLSave))
-	mux.HandleFunc("POST /system/ntfy-test", s.requireAdmin("system_fragment.html", withSys, s.handleNtfyTest))
-	mux.HandleFunc("POST /system/ntfy-install", s.requireAdmin("err_inline.html", noExtra, s.handleNtfyInstall))
+	mux.HandleFunc("POST /system/horario", s.requireAdmin(s.handleHorarioOn))
+	mux.HandleFunc("POST /system/horario-off", s.requireAdmin(s.handleHorarioOff))
+	mux.HandleFunc("POST /system/lan-apply", s.requireAdmin(s.handleLanApply))
+	mux.HandleFunc("POST /system/watch-install", s.requireAdmin(s.handleWatchInstall))
+	mux.HandleFunc("POST /system/timezone", s.requireAdmin(s.handleSetTimezone))
+	mux.HandleFunc("POST /system/local-toggle", s.requireAdmin(s.handleLocalToggle))
+	mux.HandleFunc("POST /system/ntfy-url", s.requireAdmin(s.handleNtfyURLSave))
+	mux.HandleFunc("POST /system/ntfy-test", s.requireAdmin(s.handleNtfyTest))
+	mux.HandleFunc("POST /system/ntfy-install", s.requireAdmin(s.handleNtfyInstall))
 	mux.HandleFunc("GET /system/ntfy-install-log", s.handleNtfyInstallLog)
 	mux.HandleFunc("GET /system/mem", s.handleSystemMem)
 	mux.HandleFunc("GET /backups/content", s.handleBackupsContent)
-	withBackups := func() map[string]any { return map[string]any{"B": s.gatherBackupsView()} }
 	mux.HandleFunc("GET /backups", s.handleBackupsPage)
 	mux.HandleFunc("GET /about", s.handleAbout)
 	mux.HandleFunc("/files/app/", s.handleFilesApp)
 	mux.HandleFunc("/files/", s.handleFiles)
 	mux.HandleFunc("/files", s.handleFiles)
-	mux.HandleFunc("POST /backups/toggle", s.requireAdmin("backups_fragment.html", withBackups, s.handleBackupToggle))
-	mux.HandleFunc("POST /backups/now", s.requireAdmin("backups_fragment.html", withBackups, s.handleBackupNow))
+	mux.HandleFunc("POST /backups/toggle", s.requireAdmin(s.handleBackupToggle))
+	mux.HandleFunc("POST /backups/now", s.requireAdmin(s.handleBackupNow))
 	mux.HandleFunc("GET /backups/now-log", s.handleBackupNowLog)
-	mux.HandleFunc("POST /backups/register-timer", s.requireAdmin("backups_fragment.html", withBackups, s.handleRegisterTimer))
-	mux.HandleFunc("POST /backups/set-passfile", s.requireAdmin("backups_fragment.html", withBackups, s.handleSetPassfile))
-	mux.HandleFunc("POST /backups/disk/mount", s.requireAdmin("backups_fragment.html", withBackups, s.handleDiskMount))
-	mux.HandleFunc("POST /backups/disk/unmount", s.requireAdmin("backups_fragment.html", withBackups, s.handleDiskUnmount))
-	mux.HandleFunc("POST /backups/disk/prepare", s.requireAdmin("backups_fragment.html", withBackups, s.handleDiskPrepare))
+	mux.HandleFunc("POST /backups/register-timer", s.requireAdmin(s.handleRegisterTimer))
+	mux.HandleFunc("POST /backups/set-passfile", s.requireAdmin(s.handleSetPassfile))
+	mux.HandleFunc("POST /backups/disk/mount", s.requireAdmin(s.handleDiskMount))
+	mux.HandleFunc("POST /backups/disk/unmount", s.requireAdmin(s.handleDiskUnmount))
+	mux.HandleFunc("POST /backups/disk/prepare", s.requireAdmin(s.handleDiskPrepare))
 	mux.HandleFunc("GET /backups/disk/prepare-log", s.handleDiskPrepareLog)
 	mux.Handle("GET /static/", http.FileServer(http.FS(staticFS)))
-
-	srv := &http.Server{
-		Addr:         *addr,
-		Handler:      sameOrigin(mux),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second, // 'publish' puede tardar un poco
-		IdleTimeout:  60 * time.Second,
-	}
-	log.Printf("warden-panel escuchando en %s (catálogo: %s + %s)", *addr, s.repoCatalogDir, s.siteCatalogDir)
-	log.Fatal(srv.ListenAndServe())
+	return sameOrigin(mux)
 }
 
 func checkPassword(given, wantHashHex string) bool {
@@ -359,10 +359,6 @@ func (s *server) handleNewDeployForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleNewDeploySave(w http.ResponseWriter, r *http.Request) {
-	if !s.isAdmin(r) {
-		http.Error(w, "Desbloqueá el modo admin (botón arriba) para agregar la app.", http.StatusForbidden)
-		return
-	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -461,10 +457,6 @@ func (s *server) handleEditForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleEditSave(w http.ResponseWriter, r *http.Request) {
-	if !s.isAdmin(r) {
-		http.Error(w, "Desbloqueá el modo admin (botón arriba) para guardar la app.", http.StatusForbidden)
-		return
-	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -560,10 +552,6 @@ func (s *server) handleComposeSave(w http.ResponseWriter, r *http.Request) {
 // regeneración de Homepage) pasaba el WriteTimeout del server → la conexión se
 // cortaba y el navegador mostraba ERR_EMPTY_RESPONSE.
 func (s *server) handlePublish(w http.ResponseWriter, r *http.Request) {
-	if !s.isAdmin(r) {
-		http.Error(w, "Desbloqueá el modo admin (botón arriba) para publicar.", http.StatusForbidden)
-		return
-	}
 	if s.publishProc.start() {
 		go func() {
 			ctx, cancel := bgCtx3min()

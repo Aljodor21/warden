@@ -118,10 +118,7 @@ func TestEnvHandlersRoundTrip(t *testing.T) {
 	if err := writeComponentFile(s.siteCatalogDir+"/mi-app.component", c); err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /app/{tag}/env", s.handleEnvForm)
-	mux.HandleFunc("POST /app/{tag}/env", s.handleEnvSave)
-	mux.HandleFunc("GET /app/{tag}/steps", s.handleAppSteps)
+	mux := s.routes() // las rutas y candados de verdad
 
 	// Sin clave configurada el panel no tiene candado (modo de pruebas): guarda y relee.
 	post := httptest.NewRecorder()
