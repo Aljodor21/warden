@@ -89,25 +89,7 @@ func cloudflareTunnelDomain() string {
 			break
 		}
 	}
-	const begin = "-----BEGIN ARGO TUNNEL TOKEN-----"
-	const end = "-----END ARGO TUNNEL TOKEN-----"
-	i, j := strings.Index(pem, begin), strings.Index(pem, end)
-	if i < 0 || j <= i {
-		return ""
-	}
-	b64 := strings.Join(strings.Fields(pem[i+len(begin):j]), "")
-	raw, err := base64.StdEncoding.DecodeString(b64)
-	if err != nil {
-		return ""
-	}
-	var tok map[string]any
-	if json.Unmarshal(raw, &tok) != nil {
-		return ""
-	}
-	zoneID, _ := tok["zoneID"].(string)
-	if zoneID == "" {
-		zoneID, _ = tok["zone_id"].(string)
-	}
+	zoneID := zoneIDFromCert(pem)
 	if zoneID == "" {
 		return ""
 	}
@@ -123,6 +105,30 @@ func cloudflareTunnelDomain() string {
 		return ""
 	}
 	return zone.Result.Name
+}
+
+// zoneIDFromCert saca el zoneID del bloque "ARGO TUNNEL TOKEN" del cert.pem
+// (base64 de un JSON, partido en varias líneas). "" si no está o no se lee.
+func zoneIDFromCert(pem string) string {
+	const begin = "-----BEGIN ARGO TUNNEL TOKEN-----"
+	const end = "-----END ARGO TUNNEL TOKEN-----"
+	i, j := strings.Index(pem, begin), strings.Index(pem, end)
+	if i < 0 || j <= i {
+		return ""
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(pem[i+len(begin):j]), ""))
+	if err != nil {
+		return ""
+	}
+	var tok map[string]any
+	if json.Unmarshal(raw, &tok) != nil {
+		return ""
+	}
+	if id, _ := tok["zoneID"].(string); id != "" {
+		return id
+	}
+	id, _ := tok["zone_id"].(string)
+	return id
 }
 
 // rootDomainFromHost extrae el dominio de 2 niveles de un hostname completo

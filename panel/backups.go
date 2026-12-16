@@ -227,35 +227,32 @@ func parseTimerTime(raw string) string {
 	}
 	// Caso 1: microsegundos desde epoch (entero)
 	if usec, err := strconv.ParseInt(raw, 10, 64); err == nil && usec > 0 {
-		t := time.Unix(usec/1_000_000, (usec%1_000_000)*1000)
-		return t.Local().Format("02 Jan, 15:04")
+		return time.UnixMicro(usec).Local().Format("02 Jan, 15:04")
 	}
-	// Caso 2: string formateado por systemctl — puede traer el nombre del día
-	// en inglés ("Thu 2026-06-26 04:00:00 UTC") o en el idioma del sistema
-	// ("jue 2026-06-26 04:00:00 UTC"). Primero intentamos con nombre inglés;
-	// si falla, saltamos el primer campo (el nombre del día) y parseamos solo
-	// la fecha+hora+zona, que siempre viene en formato estándar.
-	for _, layout := range []string{
-		"Mon 2006-01-02 15:04:05 MST",
-		"Mon 2006-01-02 15:04:05 -0700",
-	} {
-		if t, err := time.Parse(layout, raw); err == nil {
-			return t.Local().Format("02 Jan, 15:04")
-		}
+	// Caso 2: texto de systemctl. El día puede venir en inglés ("Thu ...") o en
+	// el idioma del sistema ("jue ..."): si no entra con el día, se prueba sin
+	// él; fecha, hora y zona siempre vienen en formato estándar.
+	if t, ok := parseFirst(raw, "Mon 2006-01-02 15:04:05 MST", "Mon 2006-01-02 15:04:05 -0700"); ok {
+		return t
 	}
 	if fields := strings.Fields(raw); len(fields) >= 3 {
-		withoutDay := strings.Join(fields[1:], " ")
-		for _, layout := range []string{
-			"2006-01-02 15:04:05 MST",
-			"2006-01-02 15:04:05 -0700",
-			"2006-01-02 15:04:05",
-		} {
-			if t, err := time.Parse(layout, withoutDay); err == nil {
-				return t.Local().Format("02 Jan, 15:04")
-			}
+		if t, ok := parseFirst(strings.Join(fields[1:], " "),
+			"2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 -0700", "2006-01-02 15:04:05"); ok {
+			return t
 		}
 	}
 	return raw
+}
+
+// parseFirst prueba los formatos en orden y devuelve la hora local del primero
+// que entra.
+func parseFirst(raw string, layouts ...string) (string, bool) {
+	for _, l := range layouts {
+		if t, err := time.Parse(l, raw); err == nil {
+			return t.Local().Format("02 Jan, 15:04"), true
+		}
+	}
+	return "", false
 }
 
 func repoSizeHuman(repo string) string {
