@@ -482,45 +482,48 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		}
 	}
 	var runs []BackupRun
-	for _, fs := range filesSnaps {
+	// Recorre de atrás para adelante: más reciente primero, el usuario decide
+	// cuál usar, no se le impone.
+	for i := len(filesSnaps) - 1; i >= 0; i-- {
+		fs := filesSnaps[i]
 		ft, err := time.Parse(time.RFC3339Nano, fs.Time)
 		if err != nil {
 			continue
 		}
-		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths}
-		if fs.Summary.TotalBytesProcessed > 0 {
-			run.FilesSize = humanBytes(fs.Summary.TotalBytesProcessed)
-		}
-		// El "compañero" de db: el más cercano en el tiempo, dentro de 1 minuto.
-		var best Snapshot
-		bestDiff := time.Hour
-		for _, ds := range dbSnaps {
-			dt, err := time.Parse(time.RFC3339Nano, ds.Time)
-			if err != nil {
-				continue
-			}
-			diff := dt.Sub(ft)
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff < bestDiff {
-				bestDiff = diff
-				best = ds
-			}
-		}
-		if bestDiff <= time.Minute {
-			run.DBID = best.ID
-			if best.Summary.TotalBytesProcessed > 0 {
-				run.DBSize = humanBytes(best.Summary.TotalBytesProcessed)
-			}
+		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths,
+			FilesSize: snapSize(fs)}
+		if db, ok := closestDB(ft, dbSnaps); ok {
+			run.DBID, run.DBSize = db.ID, snapSize(db)
 		}
 		runs = append(runs, run)
 	}
-	// Más reciente primero — el usuario decide cuál usar, no se le impone.
-	for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
-		runs[i], runs[j] = runs[j], runs[i]
-	}
 	return runs
+}
+
+// closestDB: el "compañero" de db, el más cercano en el tiempo, si está a
+// menos de 1 minuto.
+func closestDB(ft time.Time, dbSnaps []Snapshot) (Snapshot, bool) {
+	var best Snapshot
+	bestDiff := time.Hour
+	for _, ds := range dbSnaps {
+		dt, err := time.Parse(time.RFC3339Nano, ds.Time)
+		if err != nil {
+			continue
+		}
+		diff := dt.Sub(ft).Abs()
+		if diff < bestDiff {
+			bestDiff, best = diff, ds
+		}
+	}
+	return best, bestDiff <= time.Minute
+}
+
+// snapSize: el tamaño procesado, o "" si restic no lo informó.
+func snapSize(sn Snapshot) string {
+	if sn.Summary.TotalBytesProcessed > 0 {
+		return humanBytes(sn.Summary.TotalBytesProcessed)
+	}
+	return ""
 }
 
 func (s *server) handleBackupsPage(w http.ResponseWriter, r *http.Request) {

@@ -57,36 +57,9 @@ func parseComponentFile(path string) (*Component, error) {
 		return nil, err
 	}
 	defer f.Close()
-
-	c := &Component{}
-	scalars := map[string]*string{
-		"COMP_TAG":          &c.Tag,
-		"COMP_NAME":         &c.Name,
-		"COMP_KIND":         &c.Kind,
-		"COMP_DB_TYPE":      &c.DBType,
-		"COMP_DB_CONTAINER": &c.DBContainer,
-		"COMP_DB_NAME":      &c.DBName,
-		"COMP_DB_USER":      &c.DBUser,
-		"COMP_INSTALL":      &c.Install,
-		"COMP_CONTAINER":    &c.Container,
-		"COMP_ICON":         &c.Icon,
-		"COMP_CF_HOST":      &c.CFHost,
-		"COMP_CF_PORT":      &c.CFPort,
-		"COMP_NOTE":         &c.Note,
-	}
-	arrays := map[string]*[]string{
-		"COMP_PATHS":    &c.Paths,
-		"COMP_EXCLUDES": &c.Excludes,
-		"COMP_SECRETS":  &c.Secrets,
-		"COMP_CF_BLOCK": &c.CFBlock,
-	}
-
+	p := newComponentParser()
 	sc := bufio.NewScanner(f)
-	firstLine := true
-	var inArrayKey string
-	var inArrayBuf strings.Builder
-
-	for sc.Scan() {
+	for first := true; sc.Scan(); first = false {
 		// Tolerar indentación accidental (común al pegar contenido en una
 		// terminal con prompt multilínea, o al editar a mano) — sin esto,
 		// CUALQUIER espacio antes de "COMP_X=..." hace que el campo entero
@@ -95,53 +68,84 @@ func parseComponentFile(path string) (*Component, error) {
 		// en TODAS sus líneas hacía que el avatar de esa app saliera "?"
 		// (nombre vacío) sin ningún error visible.
 		line := strings.TrimLeft(sc.Text(), " \t")
-
-		if firstLine {
-			firstLine = false
-			t := strings.TrimSpace(line)
-			if strings.HasPrefix(t, "#") {
-				c.Comment = strings.TrimSpace(strings.TrimPrefix(t, "#"))
-				continue
-			}
-		}
-
-		if inArrayKey != "" {
-			inArrayBuf.WriteString(" ")
-			inArrayBuf.WriteString(line)
-			if strings.Contains(line, ")") {
-				items := extractQuoted(inArrayBuf.String())
-				if dst, ok := arrays[inArrayKey]; ok {
-					*dst = items
-				}
-				inArrayKey = ""
-				inArrayBuf.Reset()
-			}
+		if t := strings.TrimSpace(line); first && strings.HasPrefix(t, "#") {
+			p.c.Comment = strings.TrimSpace(strings.TrimPrefix(t, "#"))
 			continue
 		}
+		p.feed(line)
+	}
+	return p.c, sc.Err()
+}
 
-		if m := arrayStartRe.FindStringSubmatch(line); m != nil {
-			key, rest := m[1], m[2]
-			if strings.Contains(rest, ")") {
-				items := extractQuoted(rest)
-				if dst, ok := arrays[key]; ok {
-					*dst = items
-				}
-			} else {
-				inArrayKey = key
-				inArrayBuf.WriteString(rest)
-			}
-			continue
+// componentParser lee un .component línea por línea. Un array puede abrirse
+// en una línea y cerrarse varias líneas después: open guarda cuál está abierto.
+type componentParser struct {
+	c       *Component
+	scalars map[string]*string
+	arrays  map[string]*[]string
+	open    string
+	buf     strings.Builder
+}
+
+func newComponentParser() *componentParser {
+	c := &Component{}
+	return &componentParser{
+		c: c,
+		scalars: map[string]*string{
+			"COMP_TAG":          &c.Tag,
+			"COMP_NAME":         &c.Name,
+			"COMP_KIND":         &c.Kind,
+			"COMP_DB_TYPE":      &c.DBType,
+			"COMP_DB_CONTAINER": &c.DBContainer,
+			"COMP_DB_NAME":      &c.DBName,
+			"COMP_DB_USER":      &c.DBUser,
+			"COMP_INSTALL":      &c.Install,
+			"COMP_CONTAINER":    &c.Container,
+			"COMP_ICON":         &c.Icon,
+			"COMP_CF_HOST":      &c.CFHost,
+			"COMP_CF_PORT":      &c.CFPort,
+			"COMP_NOTE":         &c.Note,
+		},
+		arrays: map[string]*[]string{
+			"COMP_PATHS":    &c.Paths,
+			"COMP_EXCLUDES": &c.Excludes,
+			"COMP_SECRETS":  &c.Secrets,
+			"COMP_CF_BLOCK": &c.CFBlock,
+		},
+	}
+}
+
+func (p *componentParser) feed(line string) {
+	if p.open != "" {
+		p.buf.WriteString(" ")
+		p.buf.WriteString(line)
+		if strings.Contains(line, ")") {
+			p.setArray(p.open, p.buf.String())
+			p.open = ""
+			p.buf.Reset()
 		}
-
-		if m := scalarRe.FindStringSubmatch(line); m != nil {
-			key, val := m[1], unescape(m[2])
-			if dst, ok := scalars[key]; ok {
-				*dst = val
-			}
-			continue
+		return
+	}
+	if m := arrayStartRe.FindStringSubmatch(line); m != nil {
+		if strings.Contains(m[2], ")") {
+			p.setArray(m[1], m[2])
+		} else {
+			p.open = m[1]
+			p.buf.WriteString(m[2])
+		}
+		return
+	}
+	if m := scalarRe.FindStringSubmatch(line); m != nil {
+		if dst, ok := p.scalars[m[1]]; ok {
+			*dst = unescape(m[2])
 		}
 	}
-	return c, sc.Err()
+}
+
+func (p *componentParser) setArray(key, text string) {
+	if dst, ok := p.arrays[key]; ok {
+		*dst = extractQuoted(text)
+	}
 }
 
 func extractQuoted(s string) []string {
