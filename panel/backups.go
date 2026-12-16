@@ -76,9 +76,13 @@ type BackupAppRow struct {
 // backupDisabledTags lee /etc/warden/backup-disabled (un tag por línea): los
 // componentes que el usuario sacó del backup automático. Mismo archivo que
 // lee modules/backup.sh.
+// backupDisabledFile: las apps excluidas del backup, una por línea (lo escribe
+// 'warden backup-toggle'). Variable para que los tests no lean /etc.
+var backupDisabledFile = "/etc/warden/backup-disabled"
+
 func backupDisabledTags() map[string]bool {
 	out := map[string]bool{}
-	b, err := os.ReadFile("/etc/warden/backup-disabled")
+	b, err := os.ReadFile(backupDisabledFile)
 	if err != nil {
 		return out
 	}
@@ -137,11 +141,7 @@ func listDisks() []DiskRow {
 		if len(f) < 3 || f[2] != "disk" {
 			continue
 		}
-		name, size := f[0], f[1]
-		model := ""
-		if len(f) > 3 {
-			model = strings.Join(f[3:], " ")
-		}
+		name, size, model := f[0], f[1], strings.Join(f[3:], " ")
 		role, detail := classifyDisk(name, sysd)
 		rows = append(rows, DiskRow{Name: name, Size: size, Model: model, Role: role, Detail: detail})
 	}
