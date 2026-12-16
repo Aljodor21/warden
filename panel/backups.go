@@ -646,16 +646,34 @@ func (s *server) handleDiskUnmount(w http.ResponseWriter, r *http.Request) {
 
 // handleDiskPrepare corre en background porque parted+mkfs puede tardar
 // más que el WriteTimeout HTTP (30s) en un disco grande.
+// diskNotPreparable: solo se prepara un disco entero de listDisks que esté
+// vacío o con datos ajenos, y nunca si no se sabe cuál es el del sistema.
+func diskNotPreparable(dev string) string {
+	if systemDiskName() == "" {
+		return "No pude averiguar cuál es el disco del sistema, así que no preparo ninguno."
+	}
+	for _, d := range listDisks() {
+		if d.Name != dev {
+			continue
+		}
+		switch d.Role {
+		case "EMPTY", "OTHER":
+			return ""
+		case "SYSTEM":
+			return dev + " es el disco del sistema — no lo toco."
+		}
+	}
+	return dev + " no es un disco que se pueda preparar."
+}
+
 func (s *server) handleDiskPrepare(w http.ResponseWriter, r *http.Request) {
 	dev := strings.TrimSpace(r.FormValue("dev"))
 	if dev == "" || !strings.HasPrefix(dev, "/dev/") {
 		s.renderBackupsErr(w, "Disco inválido.")
 		return
 	}
-	sysd := systemDiskName()
-	shortDev := dev[strings.LastIndex(dev, "/")+1:]
-	if shortDev == sysd {
-		s.renderBackupsErr(w, dev+" es el disco del sistema — no lo toco.")
+	if msg := diskNotPreparable(dev); msg != "" {
+		s.renderBackupsErr(w, msg)
 		return
 	}
 	if !s.diskPrep.start() {
