@@ -15,7 +15,8 @@ import (
 // volúmenes. La usamos para llenar la grilla, y al instalar generamos un
 // docker-compose desde esos campos que el importador (modules/import.sh)
 // adapta al formato de warden.
-const storeTemplatesURL = "https://raw.githubusercontent.com/Lissy93/portainer-templates/main/templates.json"
+// Variable para que los tests usen un servidor local.
+var storeTemplatesURL = "https://raw.githubusercontent.com/Lissy93/portainer-templates/main/templates.json"
 
 type portainerTemplate struct {
 	Type        int               `json:"type"`
@@ -80,6 +81,19 @@ func (s *server) storeTemplatesCached() ([]portainerTemplate, error) {
 	if s.storeTemplates != nil && time.Since(s.storeFetchedAt) < time.Hour {
 		return s.storeTemplates, nil
 	}
+	body, err := fetchStoreTemplates()
+	if err != nil {
+		return nil, err
+	}
+	out, err := parseStoreTemplates(body)
+	if err != nil {
+		return nil, err
+	}
+	s.storeTemplates, s.storeFetchedAt = out, time.Now()
+	return out, nil
+}
+
+func fetchStoreTemplates() ([]byte, error) {
 	req, err := http.NewRequest("GET", storeTemplatesURL, nil)
 	if err != nil {
 		return nil, err
@@ -89,12 +103,13 @@ func (s *server) storeTemplatesCached() ([]portainerTemplate, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20)) // tope 10MB
-	if err != nil {
-		return nil, err
-	}
-	// Parseo tolerante: cada entrada por separado, salteando las malformadas,
-	// así una plantilla rota no tumba toda la tienda.
+	return io.ReadAll(io.LimitReader(resp.Body, 10<<20)) // tope 10MB
+}
+
+// parseStoreTemplates: parseo tolerante, cada entrada por separado salteando
+// las malformadas, así una plantilla rota no tumba toda la tienda. Solo type 1
+// (apps de un contenedor) con imagen.
+func parseStoreTemplates(body []byte) ([]portainerTemplate, error) {
 	var wrap struct {
 		Templates []json.RawMessage `json:"templates"`
 	}
@@ -104,14 +119,10 @@ func (s *server) storeTemplatesCached() ([]portainerTemplate, error) {
 	var out []portainerTemplate
 	for _, raw := range wrap.Templates {
 		var t portainerTemplate
-		if json.Unmarshal(raw, &t) != nil {
-			continue
-		}
-		if t.Type == 1 && t.Image != "" {
+		if json.Unmarshal(raw, &t) == nil && t.Type == 1 && t.Image != "" {
 			out = append(out, t)
 		}
 	}
-	s.storeTemplates, s.storeFetchedAt = out, time.Now()
 	return out, nil
 }
 

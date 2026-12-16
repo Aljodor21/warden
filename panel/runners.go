@@ -7,7 +7,10 @@ import (
 	"strings"
 )
 
-func cloudflareConfigured() bool { return fileExists("/etc/cloudflared/config.yml") }
+// cloudflaredConfig: variable para que los tests simulen un túnel configurado.
+var cloudflaredConfig = "/etc/cloudflared/config.yml"
+
+func cloudflareConfigured() bool { return fileExists(cloudflaredConfig) }
 
 type RunnerInfo struct {
 	Service string

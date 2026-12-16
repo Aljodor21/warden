@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -267,8 +268,9 @@ func repoSizeHuman(repo string) string {
 	return f[0]
 }
 
-func ageLevel(t time.Time) string {
-	age := time.Since(t)
+func ageLevel(t time.Time) string { return ageLevelOf(time.Since(t)) }
+
+func ageLevelOf(age time.Duration) string {
 	switch {
 	case age > 72*time.Hour:
 		return "crit"
@@ -279,8 +281,9 @@ func ageLevel(t time.Time) string {
 	}
 }
 
-func humanAgo(t time.Time) string {
-	d := time.Since(t)
+func humanAgo(t time.Time) string { return humanAgoOf(time.Since(t)) }
+
+func humanAgoOf(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "hace instantes"
@@ -482,45 +485,48 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		}
 	}
 	var runs []BackupRun
-	for _, fs := range filesSnaps {
+	// Recorre de atrás para adelante: más reciente primero, el usuario decide
+	// cuál usar, no se le impone.
+	for i := len(filesSnaps) - 1; i >= 0; i-- {
+		fs := filesSnaps[i]
 		ft, err := time.Parse(time.RFC3339Nano, fs.Time)
 		if err != nil {
 			continue
 		}
-		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths}
-		if fs.Summary.TotalBytesProcessed > 0 {
-			run.FilesSize = humanBytes(fs.Summary.TotalBytesProcessed)
-		}
-		// El "compañero" de db: el más cercano en el tiempo, dentro de 1 minuto.
-		var best Snapshot
-		bestDiff := time.Hour
-		for _, ds := range dbSnaps {
-			dt, err := time.Parse(time.RFC3339Nano, ds.Time)
-			if err != nil {
-				continue
-			}
-			diff := dt.Sub(ft)
-			if diff < 0 {
-				diff = -diff
-			}
-			if diff < bestDiff {
-				bestDiff = diff
-				best = ds
-			}
-		}
-		if bestDiff <= time.Minute {
-			run.DBID = best.ID
-			if best.Summary.TotalBytesProcessed > 0 {
-				run.DBSize = humanBytes(best.Summary.TotalBytesProcessed)
-			}
+		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths,
+			FilesSize: snapSize(fs)}
+		if db, ok := closestDB(ft, dbSnaps); ok {
+			run.DBID, run.DBSize = db.ID, snapSize(db)
 		}
 		runs = append(runs, run)
 	}
-	// Más reciente primero — el usuario decide cuál usar, no se le impone.
-	for i, j := 0, len(runs)-1; i < j; i, j = i+1, j-1 {
-		runs[i], runs[j] = runs[j], runs[i]
-	}
 	return runs
+}
+
+// closestDB: el "compañero" de db, el más cercano en el tiempo, si está a
+// menos de 1 minuto.
+func closestDB(ft time.Time, dbSnaps []Snapshot) (Snapshot, bool) {
+	var best Snapshot
+	bestDiff := time.Hour
+	for _, ds := range dbSnaps {
+		dt, err := time.Parse(time.RFC3339Nano, ds.Time)
+		if err != nil {
+			continue
+		}
+		diff := dt.Sub(ft).Abs()
+		if diff < bestDiff {
+			bestDiff, best = diff, ds
+		}
+	}
+	return best, bestDiff <= time.Minute
+}
+
+// snapSize: el tamaño procesado, o "" si restic no lo informó.
+func snapSize(sn Snapshot) string {
+	if sn.Summary.TotalBytesProcessed > 0 {
+		return humanBytes(sn.Summary.TotalBytesProcessed)
+	}
+	return ""
 }
 
 func (s *server) handleBackupsPage(w http.ResponseWriter, r *http.Request) {
@@ -666,78 +672,80 @@ func (s *server) handleDiskPrepare(w http.ResponseWriter, r *http.Request) {
 }
 
 func runDiskPrepare(ctx context.Context, proc *bgProcess, dev, mount, passfile string) {
+	defer proc.finish()
 	logf := func(msg string) { proc.Write([]byte(msg + "\n")) } //nolint:errcheck
+	if err := prepareDisk(ctx, logf, dev, mount, passfile); err != nil {
+		logf(err.Error())
+		return
+	}
+	pass, err := os.ReadFile(passfile)
+	if err != nil {
+		logf("ERROR: no pude leer la clave en " + passfile + ": " + err.Error())
+		return
+	}
+	for _, l := range []string{"",
+		"══════════════════════════════════════════",
+		"  CLAVE DE CIFRADO DEL BACKUP:",
+		"  " + strings.TrimSpace(string(pass)),
+		"══════════════════════════════════════════",
+		"  Sin esta clave NO podés restaurar aunque tengas el disco.",
+		"  Guardala en un gestor de contraseñas.",
+		"",
+		"Disco listo. Activá el backup automático con el botón de arriba."} {
+		logf(l)
+	}
+}
 
+// partitionSettle: cuánto esperar a que el kernel vea la partición nueva.
+var partitionSettle = time.Second
+
+// prepareDisk: particiona, formatea, monta, deja el marcador y la carpeta del
+// repo, y genera la clave si no existe. Corta en el primer paso que falla.
+func prepareDisk(ctx context.Context, logf func(string), dev, mount, passfile string) error {
 	logf("Particionando " + dev + " (GPT)...")
 	if out, err := exec.CommandContext(ctx, "parted", "-s", dev, "mklabel", "gpt", "mkpart", "primary", "ext4", "0%", "100%").CombinedOutput(); err != nil {
-		logf("ERROR: " + strings.TrimSpace(string(out)) + " — " + err.Error())
-		proc.finish()
-		return
+		return fmt.Errorf("ERROR: %s — %v", strings.TrimSpace(string(out)), err)
 	}
-	time.Sleep(time.Second) // esperar a que el kernel vea la nueva partición
-
+	time.Sleep(partitionSettle)
 	part := diskFirstPart(dev)
 	if part == "" {
-		logf("ERROR: no apareció la partición en " + dev)
-		proc.finish()
-		return
+		return errors.New("ERROR: no apareció la partición en " + dev)
 	}
-
 	logf("Formateando " + part + " como ext4...")
 	if out, err := exec.CommandContext(ctx, "mkfs.ext4", "-F", "-q", part).CombinedOutput(); err != nil {
-		logf("ERROR al formatear: " + strings.TrimSpace(string(out)))
-		proc.finish()
-		return
+		return errors.New("ERROR al formatear: " + strings.TrimSpace(string(out)))
 	}
-
 	logf("Montando en " + mount + "...")
 	exec.CommandContext(ctx, "umount", mount).Run() //nolint:errcheck
 	if err := os.MkdirAll(mount, 0755); err != nil {
-		logf("ERROR: no pude crear " + mount)
-		proc.finish()
-		return
+		return errors.New("ERROR: no pude crear " + mount)
 	}
 	if out, err := exec.Command("mount", part, mount).CombinedOutput(); err != nil {
-		logf("ERROR al montar: " + strings.TrimSpace(string(out)))
-		proc.finish()
-		return
+		return errors.New("ERROR al montar: " + strings.TrimSpace(string(out)))
 	}
-
 	logf("Escribiendo marcador warden...")
+	writeDiskMarker(mount)
+	if _, err := os.Stat(passfile); err == nil {
+		return nil
+	}
+	logf("Generando clave restic en " + passfile + "...")
+	out, err := exec.Command("openssl", "rand", "-base64", "32").Output()
+	if err != nil {
+		return errors.New("ERROR al generar clave: " + err.Error())
+	}
+	os.WriteFile(passfile, out, 0600) //nolint:errcheck
+	return nil
+}
+
+// writeDiskMarker deja el id del disco (para reconocerlo al enchufarlo) y la
+// carpeta del repo de restic.
+func writeDiskMarker(mount string) {
 	uuidOut, _ := exec.Command("uuidgen").Output()
 	if len(strings.TrimSpace(string(uuidOut))) == 0 {
 		uuidOut, _ = os.ReadFile("/proc/sys/kernel/random/uuid")
 	}
 	os.WriteFile(mount+"/"+backupMarker, []byte(strings.TrimSpace(string(uuidOut))+"\n"), 0644) //nolint:errcheck
 	os.MkdirAll(mount+"/restic-repo", 0755)                                                     //nolint:errcheck
-
-	if _, err := os.Stat(passfile); err != nil {
-		logf("Generando clave restic en " + passfile + "...")
-		out, err := exec.Command("openssl", "rand", "-base64", "32").Output()
-		if err != nil {
-			logf("ERROR al generar clave: " + err.Error())
-			proc.finish()
-			return
-		}
-		os.WriteFile(passfile, out, 0600) //nolint:errcheck
-	}
-
-	pass, err := os.ReadFile(passfile)
-	if err != nil {
-		logf("ERROR: no pude leer la clave en " + passfile + ": " + err.Error())
-		proc.finish()
-		return
-	}
-	logf("")
-	logf("══════════════════════════════════════════")
-	logf("  CLAVE DE CIFRADO DEL BACKUP:")
-	logf("  " + strings.TrimSpace(string(pass)))
-	logf("══════════════════════════════════════════")
-	logf("  Sin esta clave NO podés restaurar aunque tengas el disco.")
-	logf("  Guardala en un gestor de contraseñas.")
-	logf("")
-	logf("Disco listo. Activá el backup automático con el botón de arriba.")
-	proc.finish()
 }
 
 func (s *server) handleSetPassfile(w http.ResponseWriter, r *http.Request) {
