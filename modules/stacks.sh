@@ -122,10 +122,14 @@ warden_stack_install() {
     _stack_preflight_perms "$compose" "${COMP_PATHS[@]:-}"
   fi
 
+  # WARDEN_FORCE_RECREATE=1: 'warden update' recrea todo el stack. Compose v5
+  # no recrea un contenedor solo porque la imagen local con ese nombre cambió.
+  local up="up -d"
+  [ "${WARDEN_FORCE_RECREATE:-0}" = 1 ] && up="up -d --force-recreate"
   if [ -n "$envfile" ]; then
-    run "_compose --env-file '$envfile' -f '$compose' $extra up -d" || { warn "$COMP_NAME falló al levantar"; return 1; }
+    run "_compose --env-file '$envfile' -f '$compose' $extra $up" || { warn "$COMP_NAME falló al levantar"; return 1; }
   else
-    run "_compose -f '$compose' $extra up -d" || { warn "$COMP_NAME falló al levantar"; return 1; }
+    run "_compose -f '$compose' $extra $up" || { warn "$COMP_NAME falló al levantar"; return 1; }
   fi
   ok "$COMP_NAME arriba"
 
