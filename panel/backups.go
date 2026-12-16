@@ -304,10 +304,14 @@ func humanAgo(t time.Time) string {
 	}
 }
 
+// verifyOKFile lo escribe 'warden verify' (VERIFY_OK_FILE en backup.sh) con
+// la fecha del último check exitoso. Variable para que los tests no lean /var.
+var verifyOKFile = "/var/lib/warden/verify-ok"
+
 func (s *server) gatherBackupsView() BackupsView {
 	v := BackupsView{Disks: listDisks(), BackupMount: backupMount()}
 	v.TimerInstalled, v.TimerActive, v.TimerNext, v.TimerLast = timerInfo()
-	if b, err := os.ReadFile("/var/lib/warden/verify-ok"); err == nil { // lo escribe 'warden verify'
+	if b, err := os.ReadFile(verifyOKFile); err == nil {
 		v.VerifyOK = strings.TrimSpace(string(b))
 	}
 	// Se arma siempre, aunque no haya disco/repo todavía.
@@ -316,29 +320,33 @@ func (s *server) gatherBackupsView() BackupsView {
 	}
 	v.HasBackupDisk = hasBackupDisk(v.Disks)
 	v.DiskMounted = backupDiskMounted(v.BackupMount)
+	s.snapshotsSection(&v, v.BackupMount+"/restic-repo", resticPassFile())
+	return v
+}
 
-	repo := v.BackupMount + "/restic-repo"
-	passfile := resticPassFile()
+// snapshotsSection completa la parte del repositorio: tamaño, si falta la
+// clave, y los snapshots. Cada paso necesita el anterior: sin repo no hay
+// nada que mostrar, sin clave ni Docker no se puede leer.
+func (s *server) snapshotsSection(v *BackupsView, repo, passfile string) {
 	if _, err := os.Stat(repo); err != nil {
-		return v
+		return
 	}
 	v.RepoSize = repoSizeHuman(repo)
 	if _, err := os.Stat(passfile); err != nil {
 		v.MissingPass = true
-		return v
+		return
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
 		v.SnapshotsErr = "Falta Docker instalado (restic corre en un contenedor) — corré 'sudo ./bootstrap.sh' primero."
-		return v
+		return
 	}
 	snaps, size, snapErr := s.cachedSnapshots(repo, passfile)
 	v.RepoSize = size
 	if snapErr != "" {
 		v.SnapshotsErr = snapErr
-		return v
+		return
 	}
-	applySnapshots(&v, snaps)
-	return v
+	applySnapshots(v, snaps)
 }
 
 // backupAppRows arma "Qué se respalda": las apps del catálogo con su toggle.

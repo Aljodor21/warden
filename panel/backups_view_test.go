@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -56,6 +59,12 @@ func TestApplySnapshots(t *testing.T) {
 		t.Errorf("corridas: %d", len(v.BackupRuns))
 	}
 
+	var uno BackupsView
+	applySnapshots(&uno, snaps[:1])
+	if uno.LastBackup != "hace 1 días" || uno.AgeLevel != "warn" {
+		t.Errorf("con un solo snapshot también hay último backup: %q %q", uno.LastBackup, uno.AgeLevel)
+	}
+
 	var vacia BackupsView
 	applySnapshots(&vacia, nil)
 	if vacia.LastBackup != "" || vacia.AgeLevel != "" || vacia.BackupRuns != nil {
@@ -78,4 +87,167 @@ func TestCachedSnapshotsNoCompartenLista(t *testing.T) {
 	}
 	<-listo
 	<-listo
+}
+
+func TestHasBackupDisk(t *testing.T) {
+	if hasBackupDisk([]DiskRow{{Role: "SYSTEM"}, {Role: "OTHER"}}) {
+		t.Error("sin disco BACKUP dijo que había")
+	}
+	if !hasBackupDisk([]DiskRow{{Role: "SYSTEM"}, {Role: "BACKUP"}}) {
+		t.Error("con disco BACKUP dijo que no había")
+	}
+}
+
+// El disco de backup cuenta como montado si findmnt ve algo en la ruta y
+// además tiene la marca de warden (no cualquier disco montado ahí).
+func TestBackupDiskMounted(t *testing.T) {
+	mount := t.TempDir()
+	fakeCmd(t, "findmnt", "echo /dev/sdb1")
+	if backupDiskMounted(mount) {
+		t.Error("montado pero sin la marca de warden no cuenta")
+	}
+	if err := os.WriteFile(filepath.Join(mount, backupMarker), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !backupDiskMounted(mount) {
+		t.Error("montado y con marca debería contar")
+	}
+	fakeCmd(t, "findmnt", "true") // findmnt sin salida: no hay nada montado
+	if backupDiskMounted(mount) {
+		t.Error("findmnt sin salida no cuenta como montado")
+	}
+	fakeCmd(t, "findmnt", "exit 1")
+	if backupDiskMounted(mount) {
+		t.Error("sin nada montado no cuenta aunque quede la marca en la carpeta")
+	}
+}
+
+// La sección del repositorio, paso a paso: sin repo nada; sin clave, pedirla;
+// sin Docker, decirlo; con todo, los snapshots que devuelve restic, y si
+// restic falla, su error tal cual.
+func TestSnapshotsSection(t *testing.T) {
+	dir := t.TempDir()
+	repo, pass := filepath.Join(dir, "restic-repo"), filepath.Join(dir, "pass")
+	s := &server{}
+
+	var v BackupsView
+	s.snapshotsSection(&v, repo, pass)
+	if v.MissingPass || v.SnapshotsErr != "" || v.RepoSize != "" {
+		t.Errorf("sin repo no debe mostrar nada: %+v", v)
+	}
+
+	if err := os.Mkdir(repo, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if !v.MissingPass {
+		t.Error("con repo y sin clave debe pedir la clave")
+	}
+
+	if err := os.WriteFile(pass, []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sinCmd(t)
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if !strings.Contains(v.SnapshotsErr, "Falta Docker") {
+		t.Errorf("sin docker: %q", v.SnapshotsErr)
+	}
+
+	ahora := time.Now().UTC().Format(time.RFC3339Nano)
+	fakeCmd(t, "docker", `echo '[{"short_id":"f1","time":"`+ahora+`","tags":["files"]},{"short_id":"d1","time":"`+ahora+`","tags":["db"]}]'`)
+	fakeCmd(t, "du", `echo "12G	$3"`)
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if v.SnapshotsErr != "" || v.FilesCount != 1 || v.DBCount != 1 || v.RepoSize != "12G" || v.LastBackup == "" {
+		t.Errorf("con restic: %+v", v)
+	}
+
+	s.invalidateSnapCache()
+	fakeCmd(t, "docker", "echo 'Fatal: wrong password or no key found' >&2; exit 1")
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if v.SnapshotsErr != "No pude leer los snapshots: Fatal: wrong password or no key found" {
+		t.Errorf("error de restic: %q", v.SnapshotsErr)
+	}
+
+	// restic falla sin decir nada: se muestra al menos el código de salida.
+	s.invalidateSnapCache()
+	fakeCmd(t, "docker", "exit 3")
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if v.SnapshotsErr != "No pude leer los snapshots: exit status 3" {
+		t.Errorf("restic mudo: %q", v.SnapshotsErr)
+	}
+	s.invalidateSnapCache()
+	fakeCmd(t, "docker", "printf x >&2; exit 1")
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if v.SnapshotsErr != "No pude leer los snapshots: x" {
+		t.Errorf("restic con un mensaje corto: %q", v.SnapshotsErr)
+	}
+
+	s.invalidateSnapCache()
+	fakeCmd(t, "docker", "echo basura")
+	v = BackupsView{}
+	s.snapshotsSection(&v, repo, pass)
+	if v.SnapshotsErr != "Error al parsear snapshots." {
+		t.Errorf("salida rara: %q", v.SnapshotsErr)
+	}
+}
+
+// La página entera: el catálogo y los contenedores que reporta docker arman
+// "Qué se respalda", y sin repositorio en el disco no hay sección de snapshots.
+func TestGatherBackupsView(t *testing.T) {
+	root := t.TempDir()
+	s := &server{root: root, repoCatalogDir: root + "/catalog", siteCatalogDir: root + "/site/catalog"}
+	for _, d := range []string{s.repoCatalogDir, s.siteCatalogDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []*Component{
+		{Tag: "immich", Name: "Immich", Kind: "none", Container: "immich_server", Paths: []string{"/srv/immich"}},
+		{Tag: "vieja", Name: "Vieja", Kind: "none", Container: "vieja"},
+	} {
+		if err := writeComponentFile(s.siteCatalogDir+"/"+c.Tag+".component", c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("WARDEN_BACKUP_MOUNT", filepath.Join(root, "sin-disco"))
+	viejo := verifyOKFile
+	verifyOKFile = filepath.Join(root, "verify-ok")
+	t.Cleanup(func() { verifyOKFile = viejo })
+	if err := os.WriteFile(verifyOKFile, []byte("2026-12-15 04:00\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeCmd(t, "docker", `printf 'immich_server\trunning\tUp 2 hours\n'`)
+	for _, c := range []string{"lsblk", "systemctl", "findmnt"} {
+		fakeCmd(t, c, "exit 1")
+	}
+	v := s.gatherBackupsView()
+	if len(v.Apps) != 1 || v.Apps[0].Tag != "immich" || !v.Apps[0].Included {
+		t.Errorf("Qué se respalda: %+v", v.Apps)
+	}
+	if v.VerifyOK != "2026-12-15 04:00" {
+		t.Errorf("último check: %q", v.VerifyOK)
+	}
+	if v.DiskMounted || v.RepoSize != "" || v.MissingPass || v.Snapshots != nil {
+		t.Errorf("sin disco no debe haber repositorio: %+v", v)
+	}
+}
+
+// La página de Backups se refresca seguido y restic tarda: dentro de los 60 s
+// del caché, otra visita no vuelve a correr restic.
+func TestCachedSnapshotsUsaElCache(t *testing.T) {
+	cuenta := filepath.Join(t.TempDir(), "llamadas")
+	fakeCmd(t, "docker", "echo x >> "+cuenta+"; echo '[]'")
+	fakeCmd(t, "du", "echo 1G")
+	s := &server{}
+	s.cachedSnapshots("/repo", "/pass")
+	s.cachedSnapshots("/repo", "/pass")
+	if b, _ := os.ReadFile(cuenta); strings.Count(string(b), "x") != 1 {
+		t.Errorf("restic corrió %d veces, esperaba 1", strings.Count(string(b), "x"))
+	}
 }
