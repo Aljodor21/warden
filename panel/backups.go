@@ -310,56 +310,12 @@ func (s *server) gatherBackupsView() BackupsView {
 	if b, err := os.ReadFile("/var/lib/warden/verify-ok"); err == nil { // lo escribe 'warden verify'
 		v.VerifyOK = strings.TrimSpace(string(b))
 	}
-
-	// Qué apps respalda el backup automático (con el estado de su toggle).
 	// Se arma siempre, aunque no haya disco/repo todavía.
-	// Solo se muestran apps realmente instaladas (con contenedor en Docker),
-	// igual que la vista de Catálogo — evita mostrar apps del catálogo-base
-	// que nunca fueron instaladas en este servidor.
-	disabled := backupDisabledTags()
-	containers := readContainers()
-	existsByName := map[string]bool{}
-	for _, c := range containers {
-		existsByName[c.Name] = true
-	}
 	if comps, err := listComponentsMerged(s.catalogDirs()); err == nil {
-		for _, c := range comps {
-			if c.IsDeployed() {
-				continue // las apps CI/CD quedan fuera del backup automático (igual que backup.sh)
-			}
-			// Solo apps cuyo contenedor existe (running o stopped).
-			// Las que están en el catálogo-base pero nunca se instalaron no aparecen.
-			cname := c.Container
-			if cname == "" {
-				cname = c.Tag
-			}
-			if !existsByName[cname] && !hasAnyPrefixed(containers, c.Tag+"-") {
-				continue
-			}
-			backsUp := len(c.Paths) > 0 || c.DBType != ""
-			included := !disabled[c.Tag]
-			v.Apps = append(v.Apps, BackupAppRow{
-				Tag: c.Tag, Name: c.Name, Initial: firstLetter(c.Name),
-				PathCount: len(c.Paths), HasDB: c.DBType != "",
-				BacksUp: backsUp, Included: included,
-				WarnData: backsUp && !included,
-			})
-		}
+		v.Apps = backupAppRows(comps, readContainers(), backupDisabledTags())
 	}
-	for _, d := range v.Disks {
-		if d.Role == "BACKUP" {
-			v.HasBackupDisk = true
-			break
-		}
-	}
-	// ¿hay un disco de backup físicamente montado ahora mismo?
-	if out, err := exec.Command("findmnt", "-no", "SOURCE", v.BackupMount).Output(); err == nil {
-		if src := strings.TrimSpace(string(out)); src != "" {
-			if _, serr := os.Stat(v.BackupMount + "/" + backupMarker); serr == nil {
-				v.DiskMounted = true
-			}
-		}
-	}
+	v.HasBackupDisk = hasBackupDisk(v.Disks)
+	v.DiskMounted = backupDiskMounted(v.BackupMount)
 
 	repo := v.BackupMount + "/restic-repo"
 	passfile := resticPassFile()
@@ -371,62 +327,118 @@ func (s *server) gatherBackupsView() BackupsView {
 		v.MissingPass = true
 		return v
 	}
-
 	if _, err := exec.LookPath("docker"); err != nil {
 		v.SnapshotsErr = "Falta Docker instalado (restic corre en un contenedor) — corré 'sudo ./bootstrap.sh' primero."
 		return v
 	}
+	snaps, size, snapErr := s.cachedSnapshots(repo, passfile)
+	v.RepoSize = size
+	if snapErr != "" {
+		v.SnapshotsErr = snapErr
+		return v
+	}
+	applySnapshots(&v, snaps)
+	return v
+}
 
-	const snapTTL = 60 * time.Second
-	s.snapMu.Lock()
-	cacheHit := time.Since(s.snapCacheAt) < snapTTL
-	cachedSnaps := s.snapCached
-	cachedErr := s.snapCacheErr
-	cachedSize := s.snapCacheSize
-	s.snapMu.Unlock()
+// backupAppRows arma "Qué se respalda": las apps del catálogo con su toggle.
+// Solo las realmente instaladas (con contenedor en Docker, corriendo o no),
+// igual que el Catálogo: las del catálogo-base que nunca se instalaron en este
+// server no aparecen. Las de CI/CD quedan fuera, igual que en backup.sh.
+func backupAppRows(comps []*Component, containers []Container, disabled map[string]bool) []BackupAppRow {
+	existsByName := map[string]bool{}
+	for _, c := range containers {
+		existsByName[c.Name] = true
+	}
+	var rows []BackupAppRow
+	for _, c := range comps {
+		if c.IsDeployed() {
+			continue
+		}
+		cname := c.Container
+		if cname == "" {
+			cname = c.Tag
+		}
+		if !existsByName[cname] && !hasAnyPrefixed(containers, c.Tag+"-") {
+			continue
+		}
+		backsUp := len(c.Paths) > 0 || c.DBType != ""
+		included := !disabled[c.Tag]
+		rows = append(rows, BackupAppRow{
+			Tag: c.Tag, Name: c.Name, Initial: firstLetter(c.Name),
+			PathCount: len(c.Paths), HasDB: c.DBType != "",
+			BacksUp: backsUp, Included: included,
+			WarnData: backsUp && !included,
+		})
+	}
+	return rows
+}
 
-	var snaps []Snapshot
-	if cacheHit {
-		v.RepoSize = cachedSize
-		if cachedErr != "" {
-			v.SnapshotsErr = cachedErr
-			return v
-		}
-		snaps = cachedSnaps
-	} else {
-		v.RepoSize = repoSizeHuman(repo)
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		out, err := exec.CommandContext(ctx, "docker", "run", "--rm",
-			"-e", "RESTIC_PASSWORD_FILE=/pass",
-			"-v", passfile+":/pass:ro",
-			"-v", repo+":/repo",
-			"restic/restic", "-r", "/repo", "snapshots", "--json").Output()
-		var snapErr string
-		if err != nil {
-			detail := err.Error()
-			if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
-				detail = strings.TrimSpace(string(ee.Stderr))
-			}
-			snapErr = "No pude leer los snapshots: " + detail
-		} else if err2 := json.Unmarshal(out, &snaps); err2 != nil {
-			snapErr = "Error al parsear snapshots."
-		}
-		s.snapMu.Lock()
-		s.snapCached = snaps
-		s.snapCacheErr = snapErr
-		s.snapCacheSize = v.RepoSize
-		s.snapCacheAt = time.Now()
-		s.snapMu.Unlock()
-		if snapErr != "" {
-			v.SnapshotsErr = snapErr
-			return v
+func hasBackupDisk(disks []DiskRow) bool {
+	for _, d := range disks {
+		if d.Role == "BACKUP" {
+			return true
 		}
 	}
+	return false
+}
 
+// backupDiskMounted: ¿hay un disco de backup de warden montado ahora mismo?
+func backupDiskMounted(mount string) bool {
+	out, err := exec.Command("findmnt", "-no", "SOURCE", mount).Output()
+	if err != nil || strings.TrimSpace(string(out)) == "" {
+		return false
+	}
+	_, err = os.Stat(mount + "/" + backupMarker)
+	return err == nil
+}
+
+// cachedSnapshots lee los snapshots con restic (en Docker), con un caché de
+// 60 s: la página se refresca seguido y restic tarda. Devuelve también el
+// tamaño del repo y el error a mostrar ("" si salió bien).
+func (s *server) cachedSnapshots(repo, passfile string) ([]Snapshot, string, string) {
+	const snapTTL = 60 * time.Second
+	s.snapMu.Lock()
+	if time.Since(s.snapCacheAt) < snapTTL {
+		// Copia: applySnapshots escribe en cada snapshot y otra visita puede
+		// estar leyendo la misma lista del caché al mismo tiempo.
+		snaps, size, snapErr := append([]Snapshot(nil), s.snapCached...), s.snapCacheSize, s.snapCacheErr
+		s.snapMu.Unlock()
+		return snaps, size, snapErr
+	}
+	s.snapMu.Unlock()
+
+	size := repoSizeHuman(repo)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "docker", "run", "--rm",
+		"-e", "RESTIC_PASSWORD_FILE=/pass",
+		"-v", passfile+":/pass:ro",
+		"-v", repo+":/repo",
+		"restic/restic", "-r", "/repo", "snapshots", "--json").Output()
+	var snaps []Snapshot
+	var snapErr string
+	if err != nil {
+		detail := err.Error()
+		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+			detail = strings.TrimSpace(string(ee.Stderr))
+		}
+		snapErr = "No pude leer los snapshots: " + detail
+	} else if err2 := json.Unmarshal(out, &snaps); err2 != nil {
+		snapErr = "Error al parsear snapshots."
+	}
+	s.snapMu.Lock()
+	s.snapCached, s.snapCacheErr, s.snapCacheSize, s.snapCacheAt = snaps, snapErr, size, time.Now()
+	s.snapMu.Unlock()
+	return append([]Snapshot(nil), snaps...), size, snapErr
+}
+
+// applySnapshots completa la vista con lo que devolvió restic: fecha legible
+// de cada snapshot, conteo por tipo, último backup con su semáforo y las
+// corridas (files+db) para elegir cuál restaurar.
+func applySnapshots(v *BackupsView, snaps []Snapshot) {
 	for i, sn := range snaps {
-		t, perr := time.Parse(time.RFC3339Nano, sn.Time)
-		if perr == nil {
+		if t, err := time.Parse(time.RFC3339Nano, sn.Time); err == nil {
 			snaps[i].WhenAgo = humanAgo(t)
 			snaps[i].WhenFull = t.Local().Format("02 Jan 2006, 15:04")
 		}
@@ -443,12 +455,11 @@ func (s *server) gatherBackupsView() BackupsView {
 		last := snaps[len(snaps)-1]
 		v.LastBackup = last.WhenAgo
 		v.LastBackupFull = last.WhenFull
-		if t, perr := time.Parse(time.RFC3339Nano, last.Time); perr == nil {
+		if t, err := time.Parse(time.RFC3339Nano, last.Time); err == nil {
 			v.AgeLevel = ageLevel(t)
 		}
 	}
 	v.BackupRuns = groupBackupRuns(snaps)
-	return v
 }
 
 func (s *server) invalidateSnapCache() {
