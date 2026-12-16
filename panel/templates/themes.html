@@ -3,6 +3,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8"><title>warden — apariencia</title>{{template "_style"}}
+  <script src="/static/htmx.min.js"></script>
   <style>
     .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.65rem; margin-top: 1rem; }
     .theme-swatch { border-radius: 12px; overflow: hidden; cursor: pointer;
@@ -468,6 +469,12 @@ async function browseServer() {
 
   try {
     const resp = await fetch('/appearance/server-images?dir=' + encodeURIComponent(dir));
+    if (resp.headers.get('X-Warden-Admin')) {
+      status.textContent = 'Desbloqueá el modo admin para ver las imágenes del servidor.';
+      const modal = document.getElementById('admin-modal');
+      if (modal && !modal.open) modal.showModal();
+      return;
+    }
     const data = await resp.json();
     if (data.error) { status.textContent = 'Error: ' + data.error; return; }
 
