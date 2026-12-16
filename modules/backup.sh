@@ -74,7 +74,10 @@ warden_backup() {
   done < <(catalog_each)
 
   # --- restic en Docker (cada ruta real montada -> snapshot con ruta real) ---
-  local base=(docker run --rm -e RESTIC_PASSWORD_FILE=/pass
+  # --hostname: restic busca el snapshot anterior por equipo + rutas para leer
+  # solo lo que cambió. Sin esto cada contenedor tiene un nombre al azar, nunca
+  # lo encuentra y relee todo (en uburoom, 173 GB en ~7 min por backup).
+  local base=(docker run --rm --hostname "$(uname -n)" -e RESTIC_PASSWORD_FILE=/pass
               -v "$passfile:/pass:ro" -v "$repo:/repo")
   local vargs=()
   for p in "${file_paths[@]:-}"; do [ -n "$p" ] && vargs+=(-v "$p:$p:ro"); done
