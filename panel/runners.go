@@ -33,7 +33,8 @@ func listRunners() []RunnerInfo {
 		if len(f) == 0 || !strings.HasPrefix(f[0], "actions.runner.") {
 			continue
 		}
-		active := len(f) > 2 && f[2] == "running"
+		// columnas de 'systemctl list-units --plain': UNIT LOAD ACTIVE SUB DESCRIPCIÓN
+		active := len(f) > 3 && f[3] == "running"
 		out2 = append(out2, RunnerInfo{Service: f[0], Active: active})
 	}
 	return out2
