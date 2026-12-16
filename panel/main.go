@@ -145,6 +145,20 @@ func main() {
 		log.Printf("AVISO: no pude leer %s — el panel queda SIN contraseña. Solo para pruebas locales.", *passFile)
 	}
 
+	srv := &http.Server{
+		Addr:         *addr,
+		Handler:      s.routes(),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second, // 'publish' puede tardar un poco
+		IdleTimeout:  60 * time.Second,
+	}
+	log.Printf("warden-panel escuchando en %s (catálogo: %s + %s)", *addr, s.repoCatalogDir, s.siteCatalogDir)
+	log.Fatal(srv.ListenAndServe())
+}
+
+// routes arma el router del panel. Aparte de main para que los tests usen
+// las mismas rutas y los mismos candados que el server de verdad.
+func (s *server) routes() http.Handler {
 	noExtra := func() map[string]any { return map[string]any{} }
 
 	mux := http.NewServeMux()
@@ -240,16 +254,7 @@ func main() {
 	mux.HandleFunc("POST /backups/disk/prepare", s.requireAdmin("backups_fragment.html", withBackups, s.handleDiskPrepare))
 	mux.HandleFunc("GET /backups/disk/prepare-log", s.handleDiskPrepareLog)
 	mux.Handle("GET /static/", http.FileServer(http.FS(staticFS)))
-
-	srv := &http.Server{
-		Addr:         *addr,
-		Handler:      sameOrigin(mux),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second, // 'publish' puede tardar un poco
-		IdleTimeout:  60 * time.Second,
-	}
-	log.Printf("warden-panel escuchando en %s (catálogo: %s + %s)", *addr, s.repoCatalogDir, s.siteCatalogDir)
-	log.Fatal(srv.ListenAndServe())
+	return sameOrigin(mux)
 }
 
 func checkPassword(given, wantHashHex string) bool {
