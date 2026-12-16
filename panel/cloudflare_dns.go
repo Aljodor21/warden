@@ -17,10 +17,7 @@ import (
 // (variable, no const: los tests la apuntan a un archivo temporal)
 var cfTokenPathVar = "/etc/warden/cloudflare-api-token"
 
-func cloudflareTokenExists() bool {
-	_, err := os.Stat(cfTokenPathVar)
-	return err == nil
-}
+func cloudflareTokenExists() bool { return fileExists(cfTokenPathVar) }
 
 func readCloudflareToken() (string, error) {
 	b, err := os.ReadFile(cfTokenPathVar)
