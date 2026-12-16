@@ -424,7 +424,7 @@ func detectLocalSubnet() string {
 			continue
 		}
 		fields := strings.Fields(line)
-		if len(fields) > 0 && strings.Contains(fields[0], "/") {
+		if strings.Contains(fields[0], "/") {
 			return fields[0]
 		}
 	}

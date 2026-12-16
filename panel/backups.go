@@ -268,8 +268,9 @@ func repoSizeHuman(repo string) string {
 	return f[0]
 }
 
-func ageLevel(t time.Time) string {
-	age := time.Since(t)
+func ageLevel(t time.Time) string { return ageLevelOf(time.Since(t)) }
+
+func ageLevelOf(age time.Duration) string {
 	switch {
 	case age > 72*time.Hour:
 		return "crit"
@@ -280,8 +281,9 @@ func ageLevel(t time.Time) string {
 	}
 }
 
-func humanAgo(t time.Time) string {
-	d := time.Since(t)
+func humanAgo(t time.Time) string { return humanAgoOf(time.Since(t)) }
+
+func humanAgoOf(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "hace instantes"
