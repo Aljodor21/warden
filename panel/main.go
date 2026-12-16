@@ -319,6 +319,8 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		Running bool
 		Update  string // "nueva", "aldia" o "" (sin revisar)
 		Fallo   bool   // la última revisión de esta app falló
+		// 'warden update' corriendo ahora: el botón muestra el progreso
+		Actualizando bool
 	}
 	var installed, deployed []row
 	for _, c := range comps {
@@ -329,7 +331,8 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		if !isRunning && !siteTags[c.Tag] {
 			continue
 		}
-		rw := row{c, isRunning, upd.estado(c.Tag), upd.fallo(c.Tag)}
+		_, actualizando, _ := updateProc(c.Tag).snapshot()
+		rw := row{c, isRunning, upd.estado(c.Tag), upd.fallo(c.Tag), actualizando}
 		if c.IsDeployed() {
 			deployed = append(deployed, rw)
 		} else {

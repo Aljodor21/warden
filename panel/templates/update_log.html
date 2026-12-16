@@ -1,4 +1,22 @@
+{{/* Botón Actualizar de una app según su estado: nueva, aldia, corriendo
+     (warden update en curso) o vacío. OOB: va en la respuesta del log para
+     que el botón siga a la tarea mientras corre y al terminar. */}}
+{{define "update_btn"}}
+<span id="update-btn-{{.Tag}}"{{if .OOB}} hx-swap-oob="true"{{end}} style="display:contents">
+  {{if eq .Estado "corriendo"}}
+  <button class="btn ocupado" disabled>Actualizando…</button>
+  {{else if eq .Estado "nueva"}}
+  <span class="badge on">versión nueva</span>
+  <button class="btn" hx-post="/app/{{.Tag}}/update" hx-target="#update-{{.Tag}}" hx-swap="outerHTML"
+          hx-confirm="Actualizar {{if .Name}}{{.Name}}{{else}}esta app{{end}}: primero hace un backup y después reinicia la app con la versión nueva. ¿Seguimos?">Actualizar</button>
+  {{else if eq .Estado "aldia"}}
+  <button class="btn secondary" disabled title="Ya tiene la última versión">Al día</button>
+  {{end}}
+</span>
+{{end}}
+
 {{define "update_log.html"}}
+{{if .Boton}}{{template "update_btn" (dict "Tag" .Tag "Estado" .Boton "OOB" true)}}{{end}}
 <div id="update-{{.Tag}}" style="margin:-0.4rem 0 0.8rem" {{if .Running}}hx-get="/app/update-log?tag={{.Tag}}" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
   {{if .Running}}
   <p class="muted">Actualizando: descarga, backup y arranque. Puede tardar unos minutos, no cierres esta página.</p>

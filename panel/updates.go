@@ -100,9 +100,18 @@ func (s *server) handleUpdatePoll(w http.ResponseWriter, r *http.Request) {
 
 func renderUpdateLog(w http.ResponseWriter, tag string) {
 	logText, running, done := updateProc(tag).snapshot()
+	ok := strings.HasSuffix(strings.TrimSpace(logText), "actualizada") // última línea de 'warden update' cuando sale bien
+	boton := ""                                                        // sin tarea (ej. el panel se reinició): el botón queda como estaba
+	switch {
+	case running:
+		boton = "corriendo"
+	case done && ok:
+		boton = "aldia"
+	case done:
+		boton = "nueva" // falló: se puede reintentar
+	}
 	render(w, "update_log.html", map[string]any{
-		"Tag": tag, "Log": logText, "Running": running, "Done": done,
-		"OK": strings.HasSuffix(strings.TrimSpace(logText), "actualizada"), // última línea de 'warden update' cuando sale bien
+		"Tag": tag, "Log": logText, "Running": running, "Done": done, "OK": ok, "Boton": boton,
 	})
 }
 

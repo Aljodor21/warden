@@ -480,11 +480,36 @@
     wardenAvisoJunto(e.detail.elt, 'No hay conexión con el panel. Revisá que el servidor esté prendido y volvé a intentar.');
   });
   // Al desbloquear, los avisos de "falta el modo admin" ya no aplican.
+  function wardenSoltar(b) {
+    b.todos.forEach(function (x) { x.disabled = false; });
+    if (b.tocado) b.tocado.classList.remove('ocupado');
+  }
+  // Tareas largas (instalar, actualizar, Tailscale, ntfy…): el POST arranca la
+  // tarea en segundo plano y responde con un log que se refresca solo
+  // (hx-trigger "every"). El botón sigue trabajando hasta que ese log deja de
+  // refrescarse, no solo lo que tarda el POST.
+  var wardenEnCurso = [];
+  function wardenSigue(sel) {
+    var t = sel && sel.charAt(0) === '#' && document.querySelector(sel);
+    return !!t && (t.matches('[hx-trigger*="every"]') || !!t.querySelector('[hx-trigger*="every"]'));
+  }
+  document.addEventListener('htmx:afterSettle', function () {
+    wardenEnCurso = wardenEnCurso.filter(function (p) {
+      if (wardenSigue(p.sel)) return true;
+      wardenSoltar(p.b);
+      return false;
+    });
+  });
   document.addEventListener('htmx:afterRequest', function (e) {
     var b = e.detail.xhr && e.detail.xhr.wardenBotones;
     if (b) {
-      b.todos.forEach(function (x) { x.disabled = false; });
-      if (b.tocado) b.tocado.classList.remove('ocupado');
+      var conTarget = e.detail.elt.closest('[hx-target]');
+      var sel = conTarget && conTarget.getAttribute('hx-target');
+      // Solo POST: las tareas se lanzan así. "Ver logs" (GET) se refresca
+      // siempre mientras está abierto y su botón no debe quedar girando.
+      var post = e.detail.requestConfig && e.detail.requestConfig.verb === 'post';
+      if (e.detail.successful && post && wardenSigue(sel)) wardenEnCurso.push({ b: b, sel: sel });
+      else wardenSoltar(b);
     }
     if (e.detail.successful && e.detail.pathInfo && e.detail.pathInfo.requestPath === '/admin/unlock')
       document.querySelectorAll('.aviso-admin').forEach(function (a) { a.remove(); });
