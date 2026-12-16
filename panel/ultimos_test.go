@@ -158,3 +158,27 @@ func TestGatherTools(t *testing.T) {
 		t.Errorf("systemctl sin salida no cuenta como activo: %+v", got)
 	}
 }
+
+// Dos restauraciones a la vez: la marca sigue puesta hasta que termina la
+// última.
+func TestMarcaDeRestauracion(t *testing.T) {
+	viejo := restoreAutoFlagFile
+	restoreAutoFlagFile = filepath.Join(t.TempDir(), "restore-auto")
+	t.Cleanup(func() { restoreAutoFlagFile = viejo })
+	acquireRestoreAutoFlag()
+	acquireRestoreAutoFlag()
+	releaseRestoreAutoFlag()
+	if !fileExists(restoreAutoFlagFile) {
+		t.Error("con otra restauración corriendo la marca sigue")
+	}
+	releaseRestoreAutoFlag()
+	if fileExists(restoreAutoFlagFile) {
+		t.Error("al terminar la última se quita")
+	}
+	releaseRestoreAutoFlag() // de más: no queda negativo
+	acquireRestoreAutoFlag()
+	releaseRestoreAutoFlag()
+	if fileExists(restoreAutoFlagFile) {
+		t.Error("un release de más no debe dejar la marca pegada")
+	}
+}
