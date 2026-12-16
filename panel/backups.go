@@ -188,18 +188,10 @@ func diskHasFS(disk string) bool {
 	return strings.TrimSpace(string(out)) != ""
 }
 
-func backupMount() string {
-	if m := os.Getenv("WARDEN_BACKUP_MOUNT"); m != "" {
-		return m
-	}
-	return "/mnt/warden-backup"
-}
+func backupMount() string { return envOr("WARDEN_BACKUP_MOUNT", "/mnt/warden-backup") }
 
 func resticPassFile() string {
-	if p := os.Getenv("RESTIC_PASS_FILE"); p != "" {
-		return p
-	}
-	return "/root/.warden-restic-password"
+	return envOr("RESTIC_PASS_FILE", "/root/.warden-restic-password")
 }
 
 // timerInfo lee el estado real de warden-backup.timer — no asume nada: si
@@ -500,7 +492,7 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		}
 		run := BackupRun{FilesID: fs.ID, WhenFull: fs.WhenFull, WhenAgo: fs.WhenAgo, Paths: fs.Paths}
 		if fs.Summary.TotalBytesProcessed > 0 {
-			run.FilesSize = humanFileSize(fs.Summary.TotalBytesProcessed)
+			run.FilesSize = humanBytes(fs.Summary.TotalBytesProcessed)
 		}
 		// El "compañero" de db: el más cercano en el tiempo, dentro de 1 minuto.
 		var best Snapshot
@@ -522,7 +514,7 @@ func groupBackupRuns(snaps []Snapshot) []BackupRun {
 		if bestDiff <= time.Minute {
 			run.DBID = best.ID
 			if best.Summary.TotalBytesProcessed > 0 {
-				run.DBSize = humanFileSize(best.Summary.TotalBytesProcessed)
+				run.DBSize = humanBytes(best.Summary.TotalBytesProcessed)
 			}
 		}
 		runs = append(runs, run)

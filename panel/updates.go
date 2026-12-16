@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -53,21 +52,7 @@ func (u updatesState) fallo(tag string) bool {
 	return false
 }
 
-var (
-	updateMu    sync.Mutex
-	updateProcs = map[string]*bgProcess{}
-)
-
-func updateProc(tag string) *bgProcess {
-	updateMu.Lock()
-	defer updateMu.Unlock()
-	p, ok := updateProcs[tag]
-	if !ok {
-		p = &bgProcess{}
-		updateProcs[tag] = p
-	}
-	return p
-}
+var updateProcs procsByTag
 
 // handleUpdateStart corre 'warden update <tag>' en segundo plano: backup,
 // imagen nueva, recrear y esperar a que arranque. Puede tardar varios minutos
@@ -78,7 +63,7 @@ func (s *server) handleUpdateStart(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "tag inválido", http.StatusBadRequest)
 		return
 	}
-	proc := updateProc(tag)
+	proc := updateProcs.get(tag)
 	if proc.start() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
@@ -99,7 +84,7 @@ func (s *server) handleUpdatePoll(w http.ResponseWriter, r *http.Request) {
 }
 
 func renderUpdateLog(w http.ResponseWriter, tag string) {
-	logText, running, done := updateProc(tag).snapshot()
+	logText, running, done := updateProcs.get(tag).snapshot()
 	ok := strings.HasSuffix(strings.TrimSpace(logText), "actualizada") // última línea de 'warden update' cuando sale bien
 	boton := ""                                                        // sin tarea (ej. el panel se reinició): el botón queda como estaba
 	switch {

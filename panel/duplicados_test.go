@@ -96,3 +96,40 @@ func TestHumanBytes(t *testing.T) {
 		}
 	}
 }
+
+// Una tarea por app: la misma app siempre da la misma tarea (así un segundo
+// clic no lanza otra), apps distintas no se pisan, y se puede pedir desde
+// varias visitas a la vez (correr con -race).
+func TestProcsByTag(t *testing.T) {
+	var p procsByTag
+	listo := make(chan *bgProcess)
+	for i := 0; i < 2; i++ {
+		go func() { listo <- p.get("immich") }()
+	}
+	a, b := <-listo, <-listo
+	if a != b {
+		t.Error("la misma app dio dos tareas distintas")
+	}
+	if p.get("docmost") == a {
+		t.Error("apps distintas comparten tarea")
+	}
+}
+
+func TestFileExistsYEnvOr(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "use-local")
+	if fileExists(f) {
+		t.Error("no existe todavía")
+	}
+	_ = os.WriteFile(f, nil, 0o644)
+	if !fileExists(f) {
+		t.Error("ya existe")
+	}
+	t.Setenv("WARDEN_PRUEBA_ENV", "")
+	if envOr("WARDEN_PRUEBA_ENV", "/por/defecto") != "/por/defecto" {
+		t.Error("vacía debe dar el valor por defecto")
+	}
+	t.Setenv("WARDEN_PRUEBA_ENV", "/mnt/otro")
+	if envOr("WARDEN_PRUEBA_ENV", "/por/defecto") != "/mnt/otro" {
+		t.Error("con valor debe usarlo")
+	}
+}

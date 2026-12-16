@@ -2,16 +2,12 @@ package main
 
 import (
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 )
 
-func cloudflareConfigured() bool {
-	_, err := os.Stat("/etc/cloudflared/config.yml")
-	return err == nil
-}
+func cloudflareConfigured() bool { return fileExists("/etc/cloudflared/config.yml") }
 
 type RunnerInfo struct {
 	Service string

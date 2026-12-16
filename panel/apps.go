@@ -8,10 +8,7 @@ import (
 
 // useLocalSuffix: ¿el usuario activó el modo ".local"? (para acceder por mDNS
 // desde la LAN de casa; por Tailscale se usa el nombre pelado).
-func useLocalSuffix() bool {
-	_, err := os.Stat("/etc/warden/use-local")
-	return err == nil
-}
+func useLocalSuffix() bool { return fileExists("/etc/warden/use-local") }
 
 // linkHost devuelve el hostname para los links del dashboard, con ".local" si
 // ese modo está activo.

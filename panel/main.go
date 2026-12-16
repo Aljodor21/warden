@@ -331,7 +331,7 @@ func (s *server) handleList(w http.ResponseWriter, r *http.Request) {
 		if !isRunning && !siteTags[c.Tag] {
 			continue
 		}
-		_, actualizando, _ := updateProc(c.Tag).snapshot()
+		_, actualizando, _ := updateProcs.get(c.Tag).snapshot()
 		rw := row{c, isRunning, upd.estado(c.Tag), upd.fallo(c.Tag), actualizando}
 		if c.IsDeployed() {
 			deployed = append(deployed, rw)
@@ -717,4 +717,17 @@ func render(w http.ResponseWriter, name string, data any) {
 	if err := tmpl.ExecuteTemplate(w, name, data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// envOr: la variable de entorno si tiene valor, si no el valor por defecto.
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
 }

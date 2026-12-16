@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"os/exec"
+	"sync"
 	"time"
 )
 
@@ -42,4 +43,26 @@ func (b *bgProcess) renderLog(w http.ResponseWriter, tmpl string) {
 // logHandler es la ruta GET que consulta ese log mientras la tarea corre.
 func (b *bgProcess) logHandler(tmpl string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { b.renderLog(w, tmpl) }
+}
+
+// procsByTag guarda una tarea en segundo plano por app (instalar, actualizar):
+// la misma app da siempre la misma tarea, así un segundo clic no lanza otra, y
+// apps distintas no se pisan los logs.
+type procsByTag struct {
+	mu sync.Mutex
+	m  map[string]*bgProcess
+}
+
+func (p *procsByTag) get(tag string) *bgProcess {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.m == nil {
+		p.m = map[string]*bgProcess{}
+	}
+	b, ok := p.m[tag]
+	if !ok {
+		b = &bgProcess{}
+		p.m[tag] = b
+	}
+	return b
 }

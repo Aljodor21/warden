@@ -1,26 +1,10 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 )
-
-// humanFileSize: usado por el selector de "corrida de backup" (backups.go)
-// para mostrar el tamaño de cada snapshot de forma legible.
-func humanFileSize(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for x := n / unit; x >= unit; x /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
-}
 
 // newFilesProxy: reverse proxy hacia el contenedor FileBrowser
 // (catalog/filebrowser), publicado solo en loopback (127.0.0.1:8095) y
