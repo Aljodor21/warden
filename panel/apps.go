@@ -103,7 +103,7 @@ func appCards(comps []*Component, containers []Container, host string) (apps []A
 			Link: appLink(c, host), Initial: firstLetter(c.Name), Deployed: c.IsDeployed(),
 		})
 		for _, cc := range containers {
-			if cc.Name == container || strings.HasPrefix(cc.Name, c.Tag+"-") || strings.HasPrefix(cc.Name, container) {
+			if strings.HasPrefix(cc.Name, c.Tag+"-") || strings.HasPrefix(cc.Name, container) {
 				claimed[cc.Name] = true
 			}
 		}

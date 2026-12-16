@@ -14,6 +14,9 @@ func TestCPUGauge(t *testing.T) {
 	if g := cpuGauge(Health{Cores: 2, Load: [3]float64{9, 0, 0}}); g.Pct != 100 || g.Level != "crit" {
 		t.Errorf("tope 100: %+v", g)
 	}
+	if g := cpuGauge(Health{Cores: 1, Load: [3]float64{0.5, 0, 0}}); g.Pct != 50 {
+		t.Errorf("un núcleo: %+v", g)
+	}
 	if g := cpuGauge(Health{Cores: 0, Load: [3]float64{1, 0, 0}}); g.Pct != 0 || g.Level != "ok" {
 		t.Errorf("sin núcleos: %+v", g)
 	}
@@ -24,6 +27,9 @@ func TestRAMGauge(t *testing.T) {
 	want := Gauge{Label: "RAM", Pct: 25, FreePct: 75, Level: "ok", Detail: "4.0 GB", FreeStr: "12.0 GB", TotalStr: "16.0 GB", Arc: 0.25 * 188.5, Color: "#38bdf8"}
 	if g != want {
 		t.Errorf("RAM:\n%+v\nesperaba\n%+v", g, want)
+	}
+	if g := ramGauge(MemInfo{TotalKB: 1, UsedKB: 1, AvailKB: 1}); g.Pct != 100 || g.FreePct != 100 {
+		t.Errorf("1 KB: %+v", g)
 	}
 	if g := ramGauge(MemInfo{}); g.Pct != 0 || g.FreePct != 0 {
 		t.Errorf("sin datos de memoria: %+v", g)

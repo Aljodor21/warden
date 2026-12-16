@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 )
@@ -17,6 +18,7 @@ func TestParseTimerTime(t *testing.T) {
 		"n/a":                           "",
 		"1781841600000000":              "18 Jun, 23:00",
 		"0":                             "0",
+		"1":                             "31 Dec, 19:00",
 		"Thu 2026-06-26 04:00:00 UTC":   "25 Jun, 23:00",
 		"Thu 2026-06-26 04:00:00 +0000": "25 Jun, 23:00",
 		"jue 2026-06-26 04:00:00 UTC":   "25 Jun, 23:00",
@@ -52,6 +54,7 @@ func TestZoneIDFromCert(t *testing.T) {
 		"-----BEGIN ARGO TUNNEL TOKEN-----\n%%%\n-----END ARGO TUNNEL TOKEN-----": "",
 		"-----END ARGO TUNNEL TOKEN----- -----BEGIN ARGO TUNNEL TOKEN-----":       "",
 		"": "",
+		strings.TrimPrefix(certConToken(`{"zoneID":"alinicio"}`), "basura antes\n"): "alinicio",
 	}
 	for pem, want := range casos {
 		if got := zoneIDFromCert(pem); got != want {
